@@ -66,6 +66,8 @@ upload.html ──Discord 登入──► Worker（worker/src/index.js）──�
 - **總增幅**：使用者定義為「純面板可提供的傷害總增幅，不算角色額外 Buff／Debuff」。目前取計算機算出的理論傷害，外部破防與無視防禦加成固定為 0、不帶入 Buff 模擬器。程式在 `scripts/lib/calculator.mjs` 的 `summarize()`（`evaluateLoadout(gameData, state, false, false, 0, 0)`）。
 - **致命一擊、極大化**：有非線性遞減。表上預設顯示副本內實際值（`combatRates.*.finalRate`）；點擊切換「黃字」（`baseRawStatPct`，計算機的「角色屬性合計」，不含職業被動那段遞減來源）。
 - **聖獸精靈石顏色、賦靈錄**：直接取自匯出檔。
+- **強者、排熱**：條件傷害（Boss 體力 > 50%／≤ 50%），取自計算機的 `attributes.conditionalDamage`，不是 `stats`（`stats` 裡固定為 0）。
+- **Boss 體力條件（`bossHealthCondition`）一律忽略**，所有配裝都以完整場（強者、排熱各半場）計算（2026-12-06 使用者決定）。否則同一份裝備切換設定就能改變總增幅，強者或排熱也會被算成 0。
 - **匯出檔自帶的開關**（`nutProtectionPotionEnabled` 藥水、`nephronRaidEnabled` 襲擊戰、`petSkillAttackEnabled` 寵物技能）：照檔案內容計算，檔案有開就算進總增幅（2026-11-18 使用者決定）。
 
 ## 目前的上限與預設值
