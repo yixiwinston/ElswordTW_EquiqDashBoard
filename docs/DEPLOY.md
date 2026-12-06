@@ -58,9 +58,9 @@ Worker 會包一層信封，並以 `Dash_<slot>.json` 的名稱寫進 repo；`<s
 | 2. GitHub App | ✅ 完成 | 已建立並安裝；App ID、Installation ID 已填進 `wrangler.toml`。PKCS#8 私鑰已備妥（放在 repo 外），部署 Worker 時寫入 |
 | 3. Discord 應用程式 | ✅ 完成 | Client ID、伺服器 ID 已填進 `wrangler.toml`；Client Secret 已寫入 Worker；Redirect `<Worker 網址>/auth/callback` 已加（2026-12-06） |
 | 4. Cloudflare Worker | ✅ 完成 | 2026-12-06 部署 `https://loadout-dashboard-api.loadout-dashboard-worker.workers.dev`；四個密鑰已寫入（`OWNER_KEY_SECRET` 備份在 repo 外的 `secrets/`）。`/api/me` 未登入回 401、`/auth/login` 正確導向 Discord |
-| 5. 網站接上 Worker | 🟡 進行中 | `site/config.js` 的 `apiBase` 已填，尚未推上 `main` |
-| 6. Repo 設定 | ⬜ 未確認 | `CALCULATOR_REF`、`DASH_AUTO_MERGE` 需登入 GitHub 才查得到；`main` 尚未設保護 |
-| 7. 上線前走一遍 | ⬜ 未開始 | 依賴 2～5 |
+| 5. 網站接上 Worker | ✅ 完成 | `apiBase` 已推上 `main`（2026-12-06） |
+| 6. Repo 設定 | 🟡 大致完成 | `DASH_AUTO_MERGE=true`、`CALCULATOR_REF=aa3e588…`（2026-12-06 實測過的計算機 commit）已設；`main` 尚未設分支保護 |
+| 7. 上線前走一遍 | 🟡 大致完成 | 2026-12-06 第一筆真實投稿走通：登入 → 上傳 → PR #1 檢查通過 → 合併 → 部署 → 主頁上榜。尚未測：錯誤檔案被退回（`report` job）、自動合併 |
 
 ## 部署步驟
 

@@ -65,6 +65,9 @@ export async function loadCalculator(calculator) {
     if (!damage) throw new Error(evaluation.damageError?.message ?? '這份配裝無法計算。');
     const stats = {};
     for (const [key, stat] of Object.entries(damage.attributes.stats)) stats[key] = round(stat.finalTotal);
+    // 強者（Boss 體力 > 50%）與排熱（≤ 50%）是條件傷害，計算機只在 conditionalDamage 給值，stats 裡固定是 0。
+    const conditional = damage.attributes.conditionalDamage ?? {};
+    for (const key of ['strongerPct', 'heatPct']) if (Number.isFinite(conditional[key])) stats[key] = round(conditional[key]);
     const values = result.state.values;
     // 致命一擊與極大化有遞減：raw 是計算機的「角色屬性合計」（黃字總和，不含職業被動的遞減來源），actual 是套用遞減、關卡懲罰與上限後副本內的實際機率。
     const rate = item => item ? { actual: round(item.finalRate * 100), raw: round(item.baseRawStatPct) } : null;
