@@ -10,7 +10,12 @@ const state = {
   check: null,              // 目前選的檔案的檢查結果
   busy: false,
   result: null,             // 最近一次送出／刪除的結果訊息
+  target: null,             // 按「更新」選中的既有配裝；角色名稱或備註改掉就取消
 };
+
+const sameText = (a, b) => cleanText(a, 64).toLowerCase() === cleanText(b, 64).toLowerCase();
+/** 更新既有配裝且它目前有內容（上榜或審核中）時，可以不選檔案、只改公開設定。 */
+const canKeepLoadout = () => !!state.target && (state.target.live || state.target.status === 'pending');
 
 const call = (path, options) => api(state.session, path, options, logout);
 
@@ -46,10 +51,11 @@ async function submit(form) {
   state.result = null;
   renderCheck();
   try {
+    const keep = !state.check && canKeepLoadout();
     const result = await call('/api/submit', {
       method: 'POST',
       body: JSON.stringify({
-        content: state.check.content,
+        ...(keep ? {} : { content: state.check.content }),
         character: cleanText(form.elements.character.value, LIMITS.maxCharacterLength),
         label: cleanText(form.elements.label.value, LIMITS.maxLabelLength),
         hideDetails: form.elements.hideDetails.checked,
@@ -57,7 +63,9 @@ async function submit(form) {
     });
     state.result = { ok: true, message: result.status === 'updated' ? '已更新審核中的投稿。' : '已送出。系統會自動檢查，結果會顯示在下方「我的配裝」。' };
     state.check = null;
-    form.elements.file.value = '';
+    state.target = null;
+    form.reset();
+    renderTarget();
     loadMine();
   } catch (error) {
     state.result = { ok: false, message: error.message, details: error.details };
@@ -78,6 +86,46 @@ async function remove(entry, button) {
   }
   await loadMine();
   renderCheck();
+}
+
+/** 「我的配裝」的更新按鈕：把角色名稱、備註、公開設定帶進上方表單。 */
+function startUpdate(entry) {
+  const form = document.querySelector('form.upload');
+  if (!form) return;
+  state.target = entry;
+  state.result = null;
+  form.elements.character.value = entry.character;
+  form.elements.label.value = entry.label;
+  form.elements.hideDetails.checked = entry.hidden === true;
+  renderTarget();
+  renderCheck();
+  form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  form.elements.file.focus({ preventScroll: true });
+}
+
+/** 角色名稱或備註被改成別的，就不再是更新那一份。 */
+function checkTarget(form) {
+  if (state.target && !(sameText(form.elements.character.value, state.target.character) && sameText(form.elements.label.value, state.target.label))) {
+    state.target = null;
+    renderTarget();
+    renderCheck();
+  }
+}
+
+function renderTarget() {
+  const box = $('target');
+  if (!box) return;
+  const { target } = state;
+  const file = document.querySelector('form.upload')?.elements.file;
+  if (file) file.required = !canKeepLoadout();
+  box.hidden = !target;
+  if (!target) return box.replaceChildren();
+  box.replaceChildren(
+    h('div', {}, h('strong', {}, `正在更新：${target.character || '（未命名）'}`), target.label && `　${target.label}`),
+    h('div', { class: 'muted' }, canKeepLoadout()
+      ? '可以選新的配裝檔；不選檔案的話，只會套用下面的「不公開詳細數值」設定，配裝內容維持原樣。'
+      : '這份配裝目前沒有可沿用的內容，請選擇檔案重新上傳。'),
+    h('button', { class: 'btn link', type: 'button', onclick: () => { state.target = null; document.querySelector('form.upload')?.reset(); renderTarget(); renderCheck(); } }, '取消更新'));
 }
 
 // ---------- 畫面 ----------
@@ -111,8 +159,9 @@ function renderCheck() {
   }
   box.replaceChildren(...parts);
   const button = $('send');
-  button.disabled = busy || !check || check.errors.length > 0;
-  button.textContent = busy ? '送出中…' : '送出審核';
+  const keep = !check && canKeepLoadout();
+  button.disabled = busy || (keep ? false : (!check || check.errors.length > 0));
+  button.textContent = busy ? '送出中…' : keep ? '只更新公開設定' : state.target ? '送出更新' : '送出審核';
 }
 
 function renderForm() {
@@ -125,7 +174,8 @@ function renderForm() {
       h('div', { class: 'actions' }, h('a', { class: 'btn discord', href: loginUrl('upload') }, '用 Discord 登入')));
   }
   $('upload').replaceChildren(
-    h('form', { class: 'upload', onsubmit: event => { event.preventDefault(); submit(event.currentTarget); } },
+    h('form', { class: 'upload', onsubmit: event => { event.preventDefault(); submit(event.currentTarget); }, oninput: event => checkTarget(event.currentTarget) },
+      h('div', { id: 'target', class: 'target', hidden: true }),
       h('div', { class: 'field' }, h('label', { for: 'character' }, '角色名稱（遊戲內 ID）'),
         h('input', { id: 'character', name: 'character', type: 'text', maxLength: LIMITS.maxCharacterLength, required: true, autocomplete: 'off' })),
       h('div', { class: 'field' }, h('label', { for: 'file' }, '配裝檔案（配裝模擬器匯出的 .json）'),
@@ -134,10 +184,12 @@ function renderForm() {
         h('input', { id: 'label', name: 'label', type: 'text', maxLength: LIMITS.maxLabelLength })),
       h('div', { class: 'field toggle' },
         h('label', {}, h('input', { id: 'hideDetails', name: 'hideDetails', type: 'checkbox' }), ' 不公開詳細數值'),
-        h('span', { class: 'muted' }, 'Dashboard 上只顯示總增幅；攻擊力、角色數值、裝備等細節不會顯示。注意：原始配裝檔仍會存放在公開的 GitHub 儲存庫，懂得查看的人還是看得到。之後想改，用相同的角色名稱與備註重新上傳即可。')),
+        h('span', { class: 'muted' }, 'Dashboard 上只顯示總增幅；攻擊力、角色數值、裝備等細節不會顯示。注意：原始配裝檔仍會存放在公開的 GitHub 儲存庫，懂得查看的人還是看得到。之後想改，在下方「我的配裝」按「更新」即可。')),
       h('div', { id: 'check', class: 'upload' }),
       h('p', { class: 'muted' }, `會連同你的 Discord 使用者名稱（${state.session.name}）與頭像一起公開顯示。`),
       h('div', { class: 'actions' }, h('button', { id: 'send', class: 'btn primary', type: 'submit', disabled: true }, '送出審核'))));
+  state.target = null;
+  renderTarget();
   return renderCheck();
 }
 
@@ -151,10 +203,13 @@ function renderMine() {
     h('div', { class: 'mine-entry' },
       h('span', {}, h('strong', {}, entry.character || '（未命名）'), entry.label && h('span', { class: 'muted' }, `　${entry.label}`), ' ',
         h('span', { class: `status ${entry.status}` }, STATUS_TEXT[entry.status] ?? entry.status),
+        entry.hidden && h('span', { class: 'status' }, '不公開細節'),
         entry.status !== 'live' && entry.live && h('span', { class: 'muted' }, '（舊版仍在榜上）')),
       entry.status === 'rejected' && h('span', { class: 'reason' }, `原因：${entry.reason}`),
       entry.status === 'pending' && h('span', { class: 'muted' }, '通過檢查後幾分鐘內會出現在列表。')),
-    entry.live && h('button', { class: 'btn link', type: 'button', onclick: event => remove(entry, event.currentTarget) }, '刪除')))));
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn link', type: 'button', onclick: () => startUpdate(entry) }, '更新'),
+      entry.live && h('button', { class: 'btn link', type: 'button', onclick: event => remove(entry, event.currentTarget) }, '刪除'))))));
 }
 
 function render() {

@@ -41,7 +41,8 @@ const server = createServer(async (req, res) => {
     state.branches.set(name, new Map(state.files)); return send(201, {});
   }
   if (repoPath.startsWith('/git/refs/heads/') && req.method === 'PATCH') return send(200, {});
-  if (repoPath === '/pulls' && req.method === 'GET') return send(200, state.pulls.filter(pull => url.searchParams.get('state') === 'all' || pull.state === 'open'));
+  if (repoPath === '/pulls' && req.method === 'GET') return send(200, state.pulls.filter(pull => url.searchParams.get('state') === 'all' || pull.state === 'open')
+    .slice()[url.searchParams.get('direction') === 'desc' ? 'reverse' : 'slice']());
   const comments = /^\/issues\/(\d+)\/comments$/.exec(repoPath);
   if (comments) return send(200, state.comments?.[comments[1]] ?? []);
   if (repoPath === '/pulls' && req.method === 'POST') {

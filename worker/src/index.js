@@ -1,6 +1,6 @@
 // Cloudflare Worker：Discord 登入 → 驗證 Dash_ 檔 → 以 GitHub App 身分開 PR。
 // 靜態站拿不到任何密鑰；Discord secret、GitHub App 私鑰、簽章金鑰都只存在這裡。
-import { LIMITS, cleanText, createEntry, parseUpload, slotFromFileName } from '../../site/lib/dash-format.js';
+import { LIMITS, cleanText, createEntry, parseUpload, slotFromFileName, validateLoadout } from '../../site/lib/dash-format.js';
 
 // 上游 API 位址。只有在本機沙盒測試（security/）時才用環境變數改指到假伺服器，正式環境不要設定。
 const discordApi = env => env.DISCORD_API_BASE || 'https://discord.com/api/v10';
@@ -252,14 +252,18 @@ async function listSlots(env, key) {
   return data.map(file => slotFromFileName(file.name)).filter(Boolean);
 }
 
-/** 讀某個版本（分支、commit 或主分支）上的配裝檔，只取顯示用的角色名稱與備註。 */
+/** GitHub contents API 回傳的檔案內容（base64）→ 物件；讀不到或不是 JSON 時回傳 null。 */
+function decodeContents(data) {
+  if (typeof data?.content !== 'string') return null;
+  try { return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(data.content.replace(/\s+/g, '')), char => char.charCodeAt(0)))); } catch { return null; }
+}
+
+/** 讀某個版本（分支、commit 或主分支）上的配裝檔，只取顯示用的角色名稱、備註與是否不公開。 */
 async function readNames(env, key, slot, ref) {
   const { status, data } = await github(env, 'GET', `/contents/${ownerDir(key)}/Dash_${slot}.json?ref=${encodeURIComponent(ref)}`, null, [404]);
-  if (status !== 200 || typeof data?.content !== 'string') return { character: '', label: '' };
-  try {
-    const entry = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(data.content.replace(/\s+/g, '')), char => char.charCodeAt(0))));
-    return { character: cleanText(entry.character, LIMITS.maxCharacterLength), label: cleanText(entry.label, LIMITS.maxLabelLength) };
-  } catch { return { character: '', label: '' }; }
+  const entry = status === 200 ? decodeContents(data) : null;
+  if (!entry) return { character: '', label: '', hidden: false };
+  return { character: cleanText(entry.character, LIMITS.maxCharacterLength), label: cleanText(entry.label, LIMITS.maxLabelLength), hidden: entry.hideDetails === true };
 }
 
 async function openPulls(env, key) {
@@ -322,7 +326,7 @@ async function me(env, request) {
   const entries = await Promise.all([...new Set([...slots, ...states.keys()])].sort().map(async slot => {
     const pending = states.get(slot);
     const names = pending ?? await readNames(env, session.k, slot, baseBranch(env));
-    return { slot, character: names.character, label: names.label, live: slots.includes(slot), status: pending?.status ?? 'live', reason: pending?.reason ?? '' };
+    return { slot, character: names.character, label: names.label, hidden: names.hidden === true, live: slots.includes(slot), status: pending?.status ?? 'live', reason: pending?.reason ?? '' };
   }));
   entries.sort((a, b) => a.character.localeCompare(b.character) || a.label.localeCompare(b.label));
   return json(env, 200, { name: session.n, avatar: session.a ?? '', ownerKey: session.k, entries, maxSlots: LIMITS.maxSlotsPerOwner });
@@ -361,7 +365,9 @@ async function submit(env, request) {
   let payload;
   try { payload = JSON.parse(raw); } catch { throw new HttpError(400, '請求格式無效。'); }
 
-  if (typeof payload?.content !== 'string') throw new HttpError(400, '缺少檔案內容。');
+  // 沒附檔案＝只改公開設定，沿用這份配裝目前的內容（審核中的版本優先，否則用已上榜的版本）。
+  const keepLoadout = payload?.content === undefined || payload?.content === null;
+  if (!keepLoadout && typeof payload?.content !== 'string') throw new HttpError(400, '缺少檔案內容。');
   const character = cleanText(payload.character, LIMITS.maxCharacterLength);
   if (!character) throw new HttpError(400, '請填寫角色名稱。');
   const label = cleanText(payload.label, LIMITS.maxLabelLength);
@@ -369,23 +375,33 @@ async function submit(env, request) {
   // repo 裡仍然是 Dash_<slot>.json，Dash_ 前綴的規則由這裡統一產生。
   const digest = await crypto.subtle.digest('SHA-256', encoder.encode(`${character.toLowerCase()}\n${label.toLowerCase()}`));
   const slot = `c${hex(digest).slice(0, 15)}`;
-  const { errors, loadout } = parseUpload(payload.content);
-  if (errors.length) throw new HttpError(422, '檔案沒有通過格式檢查。', { errors: errors.slice(0, 10) });
+  let loadout;
+  if (!keepLoadout) {
+    const parsed = parseUpload(payload.content);
+    if (parsed.errors.length) throw new HttpError(422, '檔案沒有通過格式檢查。', { errors: parsed.errors.slice(0, 10) });
+    loadout = parsed.loadout;
+  }
 
   await throttle(env, session.k);
 
   // 配額先算（已合併的 + 待審中的），通過了才建立分支，避免留下孤兒分支。
   const [slots, pulls] = await Promise.all([listSlots(env, session.k), openPulls(env, session.k)]);
   const used = new Set([...slots, ...pulls.map(pull => pull.slot)]);
+  if (keepLoadout && !used.has(slot)) throw new HttpError(404, '找不到這個角色名稱與備註的配裝，請選擇檔案上傳。');
   if (!used.has(slot) && used.size >= LIMITS.maxSlotsPerOwner) {
     throw new HttpError(409, `每個帳號最多保留 ${LIMITS.maxSlotsPerOwner} 份配裝，請先刪除一份，或用相同的角色名稱與備註更新既有的那份。`);
   }
   const { branch, pending } = await prepareBranch(env, session.k, slot, pulls);
 
-  const entry = createEntry({ ownerKey: session.k, ownerName: session.n, avatar: session.a, character, slot, label, loadout,
-    hideDetails: payload.hideDetails === true });
   const path = `${ownerDir(session.k)}/Dash_${slot}.json`;
   const existing = await github(env, 'GET', `/contents/${path}?ref=${encodeURIComponent(branch)}`, null, [404]);
+  if (keepLoadout) {
+    // 分支此時是審核中的版本，或剛對齊主分支的已上榜版本。
+    loadout = existing.status === 200 ? decodeContents(existing.data)?.loadout : undefined;
+    if (validateLoadout(loadout).length) throw new HttpError(409, '讀不到這份配裝目前的內容，請選擇檔案重新上傳。');
+  }
+  const entry = createEntry({ ownerKey: session.k, ownerName: session.n, avatar: session.a, character, slot, label, loadout,
+    hideDetails: payload.hideDetails === true });
   await github(env, 'PUT', `/contents/${path}`, {
     message: `${existing.status === 200 ? 'Update' : 'Add'} Dash_${slot} (${session.k})`,
     content: base64Utf8(`${JSON.stringify(entry, null, 2)}\n`),

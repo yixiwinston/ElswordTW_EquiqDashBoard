@@ -45,7 +45,8 @@ globalThis.fetch = async (input, init = {}) => {
     if (repo.branches.has(name)) return reply(422, {});
     repo.branches.set(name, new Map(repo.files)); return reply(201, {});
   }
-  if (path === '/pulls' && method === 'GET') return reply(200, repo.pulls.filter(pull => url.searchParams.get('state') === 'all' || pull.state === 'open'));
+  if (path === '/pulls' && method === 'GET') return reply(200, repo.pulls.filter(pull => url.searchParams.get('state') === 'all' || pull.state === 'open')
+    .slice()[url.searchParams.get('direction') === 'desc' ? 'reverse' : 'slice']());
   const comments = /^\/issues\/(\d+)\/comments$/.exec(path);
   if (comments) return reply(200, repo.comments[comments[1]] ?? []);
   if (path === '/pulls' && method === 'POST') {
@@ -121,6 +122,19 @@ test('登入、送出、配額與限制', async () => {
   assert.equal(JSON.parse([...repo.branches.values()][0].get(path)).hideDetails, true); // 勾了就寫入
   assert.equal(repo.pulls.length, 1);                      // 同一個角色＋備註沿用同一個 PR
 
+  // 不附檔案＝只改公開設定：沿用審核中版本的配裝內容。
+  kv.clear();
+  const visibility = await submit(token, { character: '角色B一號', label: '主力', hideDetails: false });
+  assert.equal((await visibility.json()).status, 'updated');
+  const kept = JSON.parse([...repo.branches.values()][0].get(path));
+  assert.equal(kept.hideDetails, undefined);
+  assert.deepEqual(kept.loadout, JSON.parse(exported));
+  kv.clear();
+  assert.equal((await submit(token, { character: '沒傳過的角色', hideDetails: true })).status, 404); // 沒有既有配裝就不能沿用
+  assert.equal(repo.branches.size, 1);                                                                // 也不會留下分支
+  kv.clear();
+  assert.equal((await submit(token, { content: 123, character: '角色B一號', label: '主力' })).status, 400); // content 型別錯誤
+
   for (let i = 1; i < LIMITS.maxSlotsPerOwner; i += 1) { kv.clear(); assert.equal((await submit(token, { content: exported, character: `角色${i}` })).status, 201); }
   kv.clear();
   assert.equal((await submit(token, { content: exported, character: '多出來的角色' })).status, 409); // 超過每人上限
@@ -140,10 +154,21 @@ test('登入、送出、配額與限制', async () => {
   merged.state = 'closed'; merged.merged_at = '2026-11-17T00:00:00Z';
   const mergedSlot = merged.head.ref.split('/').at(-1);
   for (const [file, text] of repo.branches.get(merged.head.ref)) repo.files.set(file, text);
+  repo.branches.delete(merged.head.ref);                   // 合併時會刪掉分支（--delete-branch）
   const after = await (await call('/api/me', { headers: { Authorization: `Bearer ${token}` } })).json();
   const bySlot = Object.fromEntries(after.entries.map(item => [item.slot, item]));
-  assert.deepEqual(bySlot[slot], { slot, character: '角色B一號', label: '主力', live: false, status: 'rejected', reason: '請填完整上衣的強化與鍛造等級。' });
-  assert.deepEqual(bySlot[mergedSlot], { slot: mergedSlot, character: '角色1', label: '', live: true, status: 'live', reason: '' });
+  assert.deepEqual(bySlot[slot], { slot, character: '角色B一號', label: '主力', hidden: false, live: false, status: 'rejected', reason: '請填完整上衣的強化與鍛造等級。' });
+  assert.deepEqual(bySlot[mergedSlot], { slot: mergedSlot, character: '角色1', label: '', hidden: false, live: true, status: 'live', reason: '' });
+
+  // 已上榜的配裝也能只改公開設定：從主分支的版本開新 PR。
+  kv.clear();
+  const toHidden = await submit(token, { character: '角色1', label: '', hideDetails: true });
+  assert.equal((await toHidden.json()).status, 'created');
+  const hiddenEntry = JSON.parse(repo.branches.get(merged.head.ref).get([...repo.branches.get(merged.head.ref).keys()].find(file => file.endsWith(`Dash_${mergedSlot}.json`))));
+  assert.equal(hiddenEntry.hideDetails, true);
+  assert.deepEqual(hiddenEntry.loadout, JSON.parse(exported));
+  const later = await (await call('/api/me', { headers: { Authorization: `Bearer ${token}` } })).json();
+  assert.equal(later.entries.find(item => item.slot === mergedSlot).hidden, true);
 });
 
 test('登入後回到上傳頁，且不接受任意導向', async () => {

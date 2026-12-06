@@ -208,6 +208,9 @@ input[type="search"], input[type="text"], select {
 .field.toggle input { width: 18px; height: 18px; margin: 0; }
 .hidden-note { color: var(--text-2); font-size: .9rem; border: 1px dashed var(--line); border-radius: 8px; padding: 10px 12px; }
 .muted-badge { color: var(--text-3); }
+.target { display: grid; gap: 4px; border: 1px solid var(--series-1); border-radius: 8px; padding: 10px 12px; justify-items: start; }
+.target[hidden] { display: none; }
+.mine-list .actions { flex-wrap: nowrap; gap: 2px; }
 .field input[type="text"] { width: 100%; max-width: 360px; }
 .check { display: grid; gap: 2px; font-size: .9rem; }
 .check.ok { color: var(--good); }
