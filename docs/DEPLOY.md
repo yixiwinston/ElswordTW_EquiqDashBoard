@@ -31,7 +31,7 @@ Cloudflare Worker ── 驗身分／伺服器成員／帳號年齡／速率限�
 
 ## 檔案格式
 
-玩家上傳的就是計算機匯出的原檔（`format: "damage-calculator-loadout"`, `formatVersion: 3`），**檔名不限**，大小 32 KB 以內。
+玩家上傳的就是計算機匯出的原檔（`format: "damage-calculator-loadout"`，`formatVersion` 3 或 4；計算機 2026-11 起匯出 v4，重複文字收進 `strings` 字典、`values` 以 `[索引]` 參照），**檔名不限**，大小 32 KB 以內。
 Worker 會包一層信封，並以 `Dash_<slot>.json` 的名稱寫進 repo；`<slot>` 是「角色名稱＋備註」的雜湊，
 所以同一個角色名稱與備註再上傳就是更新同一份，玩家給的檔名不會被採用：
 

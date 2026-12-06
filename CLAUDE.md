@@ -130,6 +130,7 @@ python3 security/frontend-xss.py       # 前端注入
 
 - **改格式規則只改 `site/lib/dash-format.js`**，三個執行環境會一起生效。計算機若在匯出檔新增頂層欄位，要加進 `LOADOUT_KEYS` 白名單，否則新檔會被擋。
 - **計算機更新導致解碼或計算失敗**時，只需改 `scripts/lib/calculator.mjs`。
+- **匯出格式 v3／v4 都收**（2026-12-06 起）。計算機讀 v4 是原樣還原、不核對裝備選項，所以 `calculator.mjs` 的 `decode()` 會把 v4 轉回 v3 再走一次完整檢查，避免藉 v4 灌數字；不要拿掉這一步。計算機若再出新的 `formatVersion`，`dash-format.js` 的 `LOADOUT_KEYS` 與 `decode()` 都要跟著改。
 - **改 Worker 的 API 形狀**時，同步更新 `worker/test/worker.test.mjs`、`security/mock-upstream.mjs`、`security/attack.mjs`。
 - **改 workflow**時保持權限拆分：執行外部程式的 job 不可有寫入權限；檢查腳本必須取自 base 分支，PR 內容只當資料讀（不要改用 `pull_request_target` 執行 PR 程式）。
 - **Worker 改用自訂網域**時，更新 `index.html` 與 `upload.html` 的 CSP `connect-src`。

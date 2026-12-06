@@ -15,16 +15,19 @@ export const FILE_NAME_PATTERN = /^Dash_([A-Za-z0-9_-]{1,32})\.json$/;
 export const OWNER_KEY_PATTERN = /^[0-9a-f]{16}$/;
 export const ENTRY_PATH_PATTERN = /^data\/loadouts\/([0-9a-f]{16})\/Dash_([A-Za-z0-9_-]{1,32})\.json$/;
 
-// 對應 damage-calculator frontend/loadout-transfer.ts 的 serializeLoadout 輸出。
 // 計算機新增頂層欄位時要在這裡補上，否則新檔會被擋下（刻意採白名單）。
-const LOADOUT_KEYS = new Set([
-  'format', 'formatVersion', 'Job',
-  'Stage.Adapt', 'Stage.CritRatePenalty', 'Stage.BossDEF',
-  'values',
+const COMMON_LOADOUT_KEYS = [
+  'format', 'formatVersion', 'Job', 'values',
   'lowerwearAlternativeEnabled', 'masterBeastSpiritStoneColor', 'petSkillAttackEnabled',
   'nutProtectionPotionEnabled', 'nephronRaidEnabled', 'transcendenceSkillDamageSharePct',
   'classSkillVersions', 'bossHealthCondition',
-]);
+];
+const LOADOUT_KEYS = {
+  // v3：frontend/loadout-transfer.ts 的 serializeLoadout（舊版匯出）。
+  3: new Set([...COMMON_LOADOUT_KEYS, 'Stage.Adapt', 'Stage.CritRatePenalty', 'Stage.BossDEF']),
+  // v4：frontend/loadout-archive.ts 的 encodeSingle（2026-11 起的匯出）。重複出現的文字收進 strings，values 以 [索引] 參照。
+  4: new Set([...COMMON_LOADOUT_KEYS, 'schemaVersion', 'fieldMapVersion', 'valueCodecVersion', 'strings']),
+};
 const ENTRY_KEYS = new Set(['format', 'formatVersion', 'owner', 'character', 'slot', 'label', 'submittedAt', 'loadout']);
 // 頭像只接受 Discord CDN 的固定格式，避免公開頁面去載入任意網址。
 export const AVATAR_PATTERN = /^https:\/\/cdn\.discordapp\.com\/avatars\/\d{17,20}\/[a-z0-9_]{1,64}\.png\?size=128$/;
@@ -50,14 +53,28 @@ export function cleanText(value, max) {
   return String(value ?? '').normalize('NFC').replace(UNSAFE_TEXT_ALL, '').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
-/** 驗證計算機匯出的配裝（damage-calculator-loadout v3）。回傳錯誤訊息陣列，空陣列代表通過。 */
+/** 驗證計算機匯出的配裝（damage-calculator-loadout v3／v4）。回傳錯誤訊息陣列，空陣列代表通過。 */
 export function validateLoadout(loadout) {
   const errors = [];
   if (!isRecord(loadout)) return ['內容必須是 JSON 物件。'];
-  if (loadout.format !== 'damage-calculator-loadout' || loadout.formatVersion !== 3) {
+  const version = loadout.formatVersion;
+  if (loadout.format !== 'damage-calculator-loadout' || !Object.hasOwn(LOADOUT_KEYS, version)) {
     return ['不是配裝模擬器匯出的檔案（format／formatVersion 不符）。'];
   }
-  for (const key of Object.keys(loadout)) if (!LOADOUT_KEYS.has(key)) errors.push(`不支援的欄位：${key.slice(0, 40)}`);
+  for (const key of Object.keys(loadout)) if (!LOADOUT_KEYS[version].has(key)) errors.push(`不支援的欄位：${key.slice(0, 40)}`);
+
+  // v4 的文字字典：values 裡的 [n] 指向 strings[n]。
+  let strings = [];
+  if (version === 4) {
+    if (loadout.fieldMapVersion !== 1 || loadout.valueCodecVersion !== 1) errors.push('不支援的欄位映射或字典編碼版本。');
+    if (loadout.schemaVersion !== undefined && loadout.schemaVersion !== 3) errors.push('schemaVersion 不支援。');
+    if (!Array.isArray(loadout.strings) || loadout.strings.length > LIMITS.maxValueKeys
+      || loadout.strings.some(word => !safeText(word, LIMITS.maxStringLength))
+      || new Set(loadout.strings).size !== loadout.strings.length) errors.push('strings 字典格式無效。');
+    else strings = loadout.strings;
+  }
+  const cellOk = cell => primitive(cell)
+    || (version === 4 && Array.isArray(cell) && cell.length === 1 && Number.isInteger(cell[0]) && cell[0] >= 0 && cell[0] < strings.length);
   if (typeof loadout.Job !== 'string' || !/^[A-Za-z]{1,8}$/.test(loadout.Job)) errors.push('Job 必須是職業代碼。');
   for (const key of ['Stage.Adapt', 'Stage.CritRatePenalty', 'Stage.BossDEF']) {
     if (loadout[key] !== undefined && loadout[key] !== null && !primitive(loadout[key])) errors.push(`${key} 格式無效。`);
@@ -69,7 +86,7 @@ export function validateLoadout(loadout) {
     if (keys.length > LIMITS.maxValueKeys) errors.push(`values 欄位數超過 ${LIMITS.maxValueKeys}。`);
     for (const key of keys.slice(0, LIMITS.maxValueKeys)) {
       if (!/^[1-9]\d{0,3}$/.test(key)) { errors.push(`values 的鍵必須是欄位代碼：${key.slice(0, 20)}`); break; }
-      if (!primitive(loadout.values[key])) { errors.push(`values.${key} 必須是有限數字或 ${LIMITS.maxStringLength} 字以內的文字。`); break; }
+      if (!cellOk(loadout.values[key])) { errors.push(`values.${key} 必須是有限數字、${LIMITS.maxStringLength} 字以內的文字或字典索引。`); break; }
     }
   }
 

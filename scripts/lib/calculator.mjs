@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 export async function loadCalculator(calculator) {
   const calculatorModule = path => import(pathToFileURL(resolve(calculator, 'dist', path)).href);
   const gameData = JSON.parse(await readFile(resolve(calculator, 'dist/data/game-data.json'), 'utf8'));
-  const { parseLoadoutJson } = await calculatorModule('frontend/loadout-transfer.js');
+  const { parseLoadoutJson, serializeLoadout } = await calculatorModule('frontend/loadout-transfer.js');
   const { evaluateLoadout } = await calculatorModule('frontend/projection.js');
 
   const classes = new Map(gameData.classes.classes.map(item => [item.id, item]));
@@ -43,8 +43,21 @@ export async function loadCalculator(calculator) {
     return groups;
   }
 
+  /**
+   * 解碼匯出檔。v4 在計算機裡是「原樣還原」，不會逐欄核對裝備選項與數值；
+   * 所以先還原再轉回 v3，走 v3 的完整檢查，兩種版本的判定才一致，玩家也無法藉 v4 灌數字。
+   */
+  function decode(loadout) {
+    const first = parseLoadoutJson(JSON.stringify(loadout), blankState(), gameData);
+    if (loadout.formatVersion !== 4) return first;
+    const { json, omittedFields } = serializeLoadout(first.state, gameData);
+    const result = parseLoadoutJson(json, blankState(), gameData);
+    const dropped = omittedFields.filter(key => first.state.values[key] !== '' && first.state.values[key] !== undefined);
+    return { ...result, clearedFields: [...new Set([...dropped, ...result.clearedFields])] };
+  }
+
   function summarize(entry) {
-    const result = parseLoadoutJson(JSON.stringify(entry.loadout), blankState(), gameData);
+    const result = decode(entry.loadout);
     // 職業代碼對不上時計算機會退回預設職業；這種檔案直接視為無效，不能掛錯職業上榜。
     if (result.state.Job !== entry.loadout.Job) throw new Error(`無法辨識職業：${entry.loadout.Job}`);
     const evaluation = evaluateLoadout(gameData, result.state, false, false, 0, 0);
