@@ -16,11 +16,11 @@ new_sqlite_classes = ["Limiter"]
 SITE_URL = "https://yixiwinston.github.io/ElswordTW_EquiqDashBoard/"
 GITHUB_REPO = "yixiwinston/ElswordTW_EquiqDashBoard"
 GITHUB_BASE_BRANCH = "main"
-GITHUB_APP_ID = "REPLACE"
-GITHUB_INSTALLATION_ID = "REPLACE"
-DISCORD_CLIENT_ID = "REPLACE"
+GITHUB_APP_ID = "5843445"
+GITHUB_INSTALLATION_ID = "183914267"
+DISCORD_CLIENT_ID = "1575176069223288934"
 # 留空 = 任何 Discord 帳號都能登入；填入後只收該伺服器成員（建議填）。
-DISCORD_GUILD_ID = ""
+DISCORD_GUILD_ID = "1499684665345179739"
 # 選填：再限定某個身分組。
 DISCORD_REQUIRED_ROLE_ID = ""
 MIN_ACCOUNT_AGE_DAYS = "30"

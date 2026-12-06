@@ -4,3 +4,5 @@ site/data/index.json
 .dev.vars
 *.pem
 *.local.md
+
+DevelopNote.md

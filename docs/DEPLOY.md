@@ -50,15 +50,15 @@ Worker 會包一層信封，並以 `Dash_<slot>.json` 的名稱寫進 repo；`<s
 
 ## 部署進度
 
-最後確認：2026-11-18。
+最後確認：2026-11-25。
 
 | 步驟 | 狀態 | 備註 |
 |---|---|---|
 | 1. GitHub repo ＋ Pages | ✅ 完成 | `yixiwinston/ElswordTW_EquiqDashBoard`（公開）；網站 https://yixiwinston.github.io/ElswordTW_EquiqDashBoard/ 。`deploy.yml` 手動與每日排程皆成功，目前 0 筆投稿。三層 CI 手動觸發皆通過。 |
-| 2. GitHub App | ⬜ 未開始 | 需要 App ID、Installation ID、PKCS#8 私鑰 |
-| 3. Discord 應用程式 | ⬜ 未開始 | 需要 Client ID、Client Secret、（建議）伺服器 ID |
-| 4. Cloudflare Worker | ⬜ 未開始 | `wrangler.toml` 已填 `SITE_URL`、`GITHUB_REPO`；其餘仍是 `REPLACE` |
-| 5. 網站接上 Worker | ⬜ 未開始 | `site/config.js` 的 `apiBase` 仍為空（上傳功能停用中） |
+| 2. GitHub App | ✅ 完成 | 已建立並安裝；App ID、Installation ID 已填進 `wrangler.toml`。PKCS#8 私鑰已備妥（放在 repo 外），部署 Worker 時寫入 |
+| 3. Discord 應用程式 | ✅ 完成 | Client ID、伺服器 ID 已填進 `wrangler.toml`；Client Secret 已寫入 Worker；Redirect `<Worker 網址>/auth/callback` 已加（2026-12-06） |
+| 4. Cloudflare Worker | ✅ 完成 | 2026-12-06 部署 `https://loadout-dashboard-api.loadout-dashboard-worker.workers.dev`；四個密鑰已寫入（`OWNER_KEY_SECRET` 備份在 repo 外的 `secrets/`）。`/api/me` 未登入回 401、`/auth/login` 正確導向 Discord |
+| 5. 網站接上 Worker | 🟡 進行中 | `site/config.js` 的 `apiBase` 已填，尚未推上 `main` |
 | 6. Repo 設定 | ⬜ 未確認 | `CALCULATOR_REF`、`DASH_AUTO_MERGE` 需登入 GitHub 才查得到；`main` 尚未設保護 |
 | 7. 上線前走一遍 | ⬜ 未開始 | 依賴 2～5 |
 

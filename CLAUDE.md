@@ -3,7 +3,7 @@
 這份筆記給接手的開發者（或 Claude Code）讀，記錄專案現況、做過的決定與原因、還沒完成的事。
 部署步驟請看 `docs/DEPLOY.md`；這裡不重複。`README.md` 是給玩家看的公開說明，不放內部或架站資訊。
 
-最後更新：2026-11-18。專案在一般 Claude 對話中開發。GitHub repo 與 Pages 已上線（進度見 `docs/DEPLOY.md`「部署進度」）；**Discord、GitHub App、Cloudflare Worker 尚未建立**。
+最後更新：2026-12-06。專案在一般 Claude 對話中開發。GitHub repo 與 Pages 已上線（進度見 `docs/DEPLOY.md`「部署進度」）；GitHub App 已建立、私鑰已備妥；Discord 應用程式已建立、Redirect 已加；Cloudflare Worker 已部署並確認可回應（2026-12-06）；網站 `apiBase` 已填，待推上 main 後走一遍完整流程。
 
 ---
 
@@ -82,6 +82,17 @@ upload.html ──Discord 登入──► Worker（worker/src/index.js）──�
 | 停權 | 逗號分隔的 owner key | `wrangler.toml` `BLOCKED_OWNER_KEYS` |
 
 ## 還沒完成／待決定
+
+### GitHub App 私鑰（2026-11-25 備妥）
+
+App 已建立並安裝到本 repo（App ID `5843445`、Installation ID `183914267`，已填進 `wrangler.toml`）。
+沿用手機下載的那把私鑰，已放到 repo 外的 `C:\Users\USER\Desktop\ElswordInfo\secrets\`，並轉成 PKCS#8（`app.pkcs8.pem`）。
+
+- [ ] 部署 Worker 時（在 `worker/` 執行；PowerShell 不支援 `<`）：`cmd /c "npx wrangler secret put GITHUB_APP_PRIVATE_KEY < <secrets 路徑>\app.pkcs8.pem"`
+- [ ] 部署成功後刪掉本機的 `.pem`
+- 私鑰內容不要貼進對話或任何會提交的檔案。
+
+### 其他
 
 依重要性排序。
 

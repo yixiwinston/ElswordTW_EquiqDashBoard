@@ -1,7 +1,7 @@
 // 部署前改這裡。apiBase 留空時網站仍可瀏覽，只是登入與上傳會停用。
 export const CONFIG = {
   // Cloudflare Worker 的網址，結尾不要斜線，例如 https://loadout-dashboard-api.yourname.workers.dev
-  apiBase: '',
+  apiBase: 'https://loadout-dashboard-api.loadout-dashboard-worker.workers.dev',
   calculatorUrl: 'https://as930010.github.io/damage-calculator/',
 
   // 佈景：'auto' 跟隨系統；用深色背景圖時建議固定 'dark'。
