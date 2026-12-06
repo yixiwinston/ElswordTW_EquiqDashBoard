@@ -56,11 +56,26 @@ export async function loadCalculator(calculator) {
     return { ...result, clearedFields: [...new Set([...dropped, ...result.clearedFields])] };
   }
 
+  /**
+   * 排行的統一基準（2026-12-06 使用者決定）：不管匯出檔怎麼設，以下項目一律套用同一個值，
+   * 玩家上傳後不需額外操作；上傳的檔案本身不改，只在計算時套用。
+   */
+  const STANDARD_BOSS_DEFENSE = '83.94';
+  const BEAST_SKILL_ENABLED_FIELDS = ['Armor', 'Ring1', 'Ring2'].map(part => `MasterBeast.${part}.Skill.Enabled`);
+  function standardize(state) {
+    const values = { ...state.values, 'Stage.BossDEF': STANDARD_BOSS_DEFENSE };
+    // 聖獸技能（盔甲、兩個戒指）一律不參與計算。
+    for (const field of BEAST_SKILL_ENABLED_FIELDS) values[field] = 0;
+    // 努特的庇護（特殊靈藥）一律不套用。
+    return { ...state, values, nutProtectionPotionEnabled: false };
+  }
+
   function summarize(entry) {
     // Boss 體力條件（只算 > 50% 或 ≤ 50%）一律不採用，所有人都以完整場比較（2026-12-06 使用者決定）。
     // 否則同一份裝備只要切換這個設定，總增幅就會變，強者或排熱也會被算成 0。
     const { bossHealthCondition, ...loadout } = entry.loadout;
-    const result = decode(loadout);
+    const decoded = decode(loadout);
+    const result = { ...decoded, state: standardize(decoded.state) };
     // 職業代碼對不上時計算機會退回預設職業；這種檔案直接視為無效，不能掛錯職業上榜。
     if (result.state.Job !== entry.loadout.Job) throw new Error(`無法辨識職業：${entry.loadout.Job}`);
     const evaluation = evaluateLoadout(gameData, result.state, false, false, 0, 0);
