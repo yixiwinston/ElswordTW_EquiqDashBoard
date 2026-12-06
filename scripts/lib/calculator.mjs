@@ -37,9 +37,13 @@ export async function loadCalculator(calculator) {
       }
       if (items.length) groups.push({ id: group.id, name: group.name, items });
     }
-    const weapon = [['強化', values['Weapon.ENHC']], ['成長', values['Weapon.Growth']]]
+    const weapon = [['強化', values['Weapon.ENHC']], ['成長', values['Weapon.Growth']], ['亞特瑪', values['Atma.Element']]]
       .filter(([, value]) => text(value)).map(([slot, value]) => ({ slot, item: String(value) }));
     if (weapon.length) groups.push({ id: 'weapon', name: '武器', items: weapon });
+    // 右冰套效：玩家在計算機選的套裝效果（最多 3 組），不是依部位數量推算。
+    const sets = gameData.rightIceSets.selectionFields.map(field => text(values[field])).filter(Boolean)
+      .map(item => ({ slot: '', item }));
+    if (sets.length) groups.push({ id: 'rightIceSets', name: '右冰套效', items: sets });
     return groups;
   }
 

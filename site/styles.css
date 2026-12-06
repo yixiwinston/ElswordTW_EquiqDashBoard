@@ -177,11 +177,26 @@ input[type="search"], input[type="text"], select {
 .stats div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px dotted var(--line); padding: 3px 0; }
 .stats dt { color: var(--text-2); }
 .stats dd { margin: 0; font-variant-numeric: tabular-nums; }
-.gear { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px 18px; margin-top: 6px; }
-.gear ul { list-style: none; margin: 4px 0 0; padding: 0; }
-.gear li { display: flex; gap: 8px; padding: 2px 0; }
-.gear .slot { color: var(--text-3); flex: 0 0 4.6em; }
-.gear .item { overflow-wrap: anywhere; }
+/* 裝備：上排三格（連身時裝＋左冰｜右冰套效｜武器），下面右冰、飾品兩張雙欄表。 */
+.gear { display: grid; gap: 10px; margin-top: 6px; }
+.gear-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.gear-stack { display: grid; gap: 10px; }
+.gear-card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 10px; background: color-mix(in srgb, var(--surface-2) 45%, transparent); min-width: 0; }
+.gear-card h4 { margin: 0 0 4px; font-size: .78rem; font-weight: 600; color: var(--text-3); letter-spacing: .06em; }
+.gear-names { list-style: none; margin: 0; padding: 0; }
+.gear-names li { padding: 1px 0; overflow-wrap: anywhere; }
+.gear-rows { margin: 0; display: grid; align-content: start; }
+.gear-rows div { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); gap: 10px; padding: 1px 0; }
+.gear-rows dt { color: var(--text-3); white-space: nowrap; }
+.gear-rows dd { margin: 0; overflow-wrap: anywhere; }
+.gear-weapon .gear-rows div { grid-template-columns: auto minmax(0, 1fr); }
+.gear-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; }
+@media (max-width: 560px) { .gear-rows .spacer { display: none; } }
+@media (max-width: 560px) {
+  .gear-top { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gear-top > .gear-weapon { grid-column: 1 / -1; }
+  .gear-columns { grid-template-columns: minmax(0, 1fr); }
+}
 .swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
 
 .empty { color: var(--text-2); padding: 18px 0; text-align: center; }

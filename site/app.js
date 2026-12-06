@@ -184,11 +184,42 @@ function renderDetail(entry) {
       h('dl', { class: 'stats' }, stats.map(attribute => statRow(entry, attribute)))),
     entry.spiritRecord?.length > 0 && h('section', {}, h('h3', {}, '賦靈錄'),
       h('div', { class: 'tabs' }, entry.spiritRecord.map(job => h('span', { class: 'badge' }, className(job))))),
-    h('section', {}, h('h3', {}, '裝備'),
-      h('div', { class: 'gear' }, entry.gear.map(group =>
-        h('div', {}, h('strong', {}, group.name),
-          h('ul', {}, group.items.map(item =>
-            h('li', {}, h('span', { class: 'slot' }, item.slot), h('span', { class: 'item' }, item.item)))))))));
+    h('section', {}, h('h3', {}, '裝備'), renderGear(entry)));
+}
+
+// 右冰、飾品分左右兩欄：左欄是頭部與武飾，其餘放右欄。
+const LEFT_COLUMN_SLOTS = new Set(['武飾', '臉上', '臉中', '臉下', '耳環', '戒指A']);
+
+/**
+ * 裝備版面：上排「連身時裝＋左冰｜右冰套效｜武器」三格，下面是右冰、飾品兩張雙欄表。
+ * 冰武放在右冰表右欄第一列。資料沒有的格子不顯示。
+ */
+function renderGear(entry) {
+  const group = id => entry.gear.find(item => item.id === id);
+  const card = (id, content) => {
+    const data = group(id);
+    return data?.items.length ? h('div', { class: `gear-card gear-${id}` }, h('h4', {}, data.name), content(data.items)) : null;
+  };
+  const names = items => h('ul', { class: 'gear-names' }, items.map(item => h('li', {}, item.item)));
+  const rows = items => h('dl', { class: 'gear-rows' }, items.map(item => item
+    ? h('div', {}, h('dt', {}, item.slot), h('dd', {}, item.item))
+    : h('div', { class: 'spacer', 'aria-hidden': 'true' }, h('dt', {}, ' '))));
+  // extra：放在右欄最上面的列（右冰的冰武）；左欄空出同樣列數，讓武飾與支援對齊。
+  const columns = (items, extra = []) => h('div', { class: 'gear-columns' },
+    rows([...extra.map(() => null), ...items.filter(item => LEFT_COLUMN_SLOTS.has(item.slot))]),
+    rows([...extra, ...items.filter(item => !LEFT_COLUMN_SLOTS.has(item.slot))]));
+  // 冰武併進右冰表，標成「武器」。
+  const iceWeapon = (group('iceWeapon')?.items ?? []).map(item => ({ slot: '武器', item: item.item }));
+  const stack = [card('costume', names), card('leftIce', names)].filter(Boolean);
+  const top = [
+    stack.length ? h('div', { class: 'gear-stack' }, stack) : null,
+    card('rightIceSets', names),
+    card('weapon', rows),
+  ].filter(Boolean);
+  return h('div', { class: 'gear' },
+    top.length ? h('div', { class: 'gear-top' }, top) : null,
+    card('rightIce', items => columns(items, iceWeapon)),
+    card('accessories', columns));
 }
 
 function renderRanking() {
