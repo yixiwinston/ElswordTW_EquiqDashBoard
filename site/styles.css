@@ -204,6 +204,10 @@ input[type="search"], input[type="text"], select {
 .upload { display: grid; gap: 12px; }
 .field { display: grid; gap: 4px; }
 .field label { font-size: .85rem; color: var(--text-2); }
+.field.toggle label { display: inline-flex; align-items: center; gap: 6px; font-size: .95rem; color: var(--text); cursor: pointer; }
+.field.toggle input { width: 18px; height: 18px; margin: 0; }
+.hidden-note { color: var(--text-2); font-size: .9rem; border: 1px dashed var(--line); border-radius: 8px; padding: 10px 12px; }
+.muted-badge { color: var(--text-3); }
 .field input[type="text"] { width: 100%; max-width: 360px; }
 .check { display: grid; gap: 2px; font-size: .9rem; }
 .check.ok { color: var(--good); }

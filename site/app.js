@@ -150,8 +150,9 @@ function statRow(entry, attribute) {
 }
 
 function renderDetail(entry) {
-  const stats = state.index.attributes.filter(attribute => entry.stats[attribute.key] !== undefined && entry.stats[attribute.key] !== null);
-  const facts = [
+  const hidden = entry.hidden === true;
+  const stats = hidden ? [] : state.index.attributes.filter(attribute => entry.stats[attribute.key] !== undefined && entry.stats[attribute.key] !== null);
+  const facts = hidden ? [] : [
     entry.attackType === 'magical' ? '魔法職業' : '物理職業',
     `攻擊力 ${number.format(entry.attackPower)}`,
     entry.title && `稱號 ${entry.title}`,
@@ -178,13 +179,15 @@ function renderDetail(entry) {
       siblings.map(item => h('button', {
         class: 'chip', type: 'button', 'aria-pressed': String(item.id === entry.id), onclick: () => select(item.id, { scroll: true }),
       }, item.character, h('span', { class: 'count' }, className(item.job))))),
-    h('div', { class: 'facts' }, facts.map(fact => h('span', {}, fact))),
-    h('section', {}, h('h3', {}, '角色數值'),
+    // 玩家選擇不公開詳細數值：index.json 本來就沒有細節，這裡只放說明。
+    hidden && h('p', { class: 'hidden-note' }, '這位玩家選擇不公開詳細數值，只顯示總增幅。'),
+    !hidden && h('div', { class: 'facts' }, facts.map(fact => h('span', {}, fact))),
+    !hidden && h('section', {}, h('h3', {}, '角色數值'),
       h('p', { class: 'muted' }, '致命一擊與極大化有遞減，表上是副本內的實際機率；點一下切換成黃字總和。'),
       h('dl', { class: 'stats' }, stats.map(attribute => statRow(entry, attribute)))),
-    entry.spiritRecord?.length > 0 && h('section', {}, h('h3', {}, '賦靈錄'),
+    !hidden && entry.spiritRecord?.length > 0 && h('section', {}, h('h3', {}, '賦靈錄'),
       h('div', { class: 'tabs' }, entry.spiritRecord.map(job => h('span', { class: 'badge' }, className(job))))),
-    h('section', {}, h('h3', {}, '裝備'), renderGear(entry)));
+    !hidden && h('section', {}, h('h3', {}, '裝備'), renderGear(entry)));
 }
 
 // 右冰、飾品分左右兩欄：左欄是頭部與武飾，其餘放右欄。
@@ -253,7 +256,8 @@ function renderRanking() {
           h('span', { class: 'name' }, entry.character),
           h('span', { class: 'badge' }, className(entry.job)),
           state.sort !== 'discord' && h('span', { class: 'label handle' }, entry.player),
-          entry.label && h('span', { class: 'label' }, entry.label)),
+          entry.label && h('span', { class: 'label' }, entry.label),
+          entry.hidden && h('span', { class: 'badge muted-badge', title: '不公開詳細數值' }, '僅總增幅')),
         h('span', { class: 'damage num' }, number.format(entry.damage)),
         h('span', { class: 'bar', 'aria-hidden': 'true' }, h('span', { style: `width:${(entry.damage / top * 100).toFixed(1)}%` }))),
       current && !wide.matches && renderDetail(entry))].filter(Boolean);

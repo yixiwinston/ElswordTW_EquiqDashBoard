@@ -112,11 +112,13 @@ test('登入、送出、配額與限制', async () => {
   assert.equal(entry.owner.name, 'tester');               // 公開的是 Discord 使用者名稱
   assert.equal(entry.owner.avatar, `https://cdn.discordapp.com/avatars/${repo.userId}/a1b2c3.png?size=128`);
   assert.equal(entry.character, '角色b一號');             // 角括號被清掉
+  assert.equal(entry.hideDetails, undefined);             // 沒勾「不公開詳細數值」就不寫這個欄位
 
   assert.equal((await submit(token, { content: exported, character: '角色b一號', label: '主力' })).status, 429); // 60 秒冷卻
   kv.clear();
-  const updated = await submit(token, { content: exported, character: '角色B一號', label: '主力' });   // 大小寫不同仍是同一份
+  const updated = await submit(token, { content: exported, character: '角色B一號', label: '主力', hideDetails: true });   // 大小寫不同仍是同一份
   assert.equal((await updated.json()).status, 'updated');
+  assert.equal(JSON.parse([...repo.branches.values()][0].get(path)).hideDetails, true); // 勾了就寫入
   assert.equal(repo.pulls.length, 1);                      // 同一個角色＋備註沿用同一個 PR
 
   for (let i = 1; i < LIMITS.maxSlotsPerOwner; i += 1) { kv.clear(); assert.equal((await submit(token, { content: exported, character: `角色${i}` })).status, 201); }

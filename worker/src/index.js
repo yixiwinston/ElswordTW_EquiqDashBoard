@@ -382,7 +382,8 @@ async function submit(env, request) {
   }
   const { branch, pending } = await prepareBranch(env, session.k, slot, pulls);
 
-  const entry = createEntry({ ownerKey: session.k, ownerName: session.n, avatar: session.a, character, slot, label, loadout });
+  const entry = createEntry({ ownerKey: session.k, ownerName: session.n, avatar: session.a, character, slot, label, loadout,
+    hideDetails: payload.hideDetails === true });
   const path = `${ownerDir(session.k)}/Dash_${slot}.json`;
   const existing = await github(env, 'GET', `/contents/${path}?ref=${encodeURIComponent(branch)}`, null, [404]);
   await github(env, 'PUT', `/contents/${path}`, {

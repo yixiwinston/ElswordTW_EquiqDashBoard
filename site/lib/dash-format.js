@@ -28,7 +28,8 @@ const LOADOUT_KEYS = {
   // v4：frontend/loadout-archive.ts 的 encodeSingle（2026-11 起的匯出）。重複出現的文字收進 strings，values 以 [索引] 參照。
   4: new Set([...COMMON_LOADOUT_KEYS, 'schemaVersion', 'fieldMapVersion', 'valueCodecVersion', 'strings']),
 };
-const ENTRY_KEYS = new Set(['format', 'formatVersion', 'owner', 'character', 'slot', 'label', 'submittedAt', 'loadout']);
+// hideDetails：玩家選擇「不公開詳細數值」，Dashboard 只顯示總增幅。舊檔沒有這個欄位，視為公開。
+const ENTRY_KEYS = new Set(['format', 'formatVersion', 'owner', 'character', 'slot', 'label', 'submittedAt', 'hideDetails', 'loadout']);
 // 頭像只接受 Discord CDN 的固定格式，避免公開頁面去載入任意網址。
 export const AVATAR_PATTERN = /^https:\/\/cdn\.discordapp\.com\/avatars\/\d{17,20}\/[a-z0-9_]{1,64}\.png\?size=128$/;
 
@@ -127,7 +128,7 @@ export function parseUpload(text) {
 }
 
 /** Worker 寫進 repo 的信封：誰（路徑用的 key、Discord 使用者名稱與頭像）、哪隻角色、什麼時候，加上原封不動的配裝。 */
-export function createEntry({ ownerKey, ownerName, avatar = '', character, slot, label, loadout, now = new Date() }) {
+export function createEntry({ ownerKey, ownerName, avatar = '', character, slot, label, loadout, hideDetails = false, now = new Date() }) {
   return {
     format: 'dash-entry',
     formatVersion: 1,
@@ -136,6 +137,7 @@ export function createEntry({ ownerKey, ownerName, avatar = '', character, slot,
     slot,
     label: cleanText(label, LIMITS.maxLabelLength),
     submittedAt: now.toISOString(),
+    ...(hideDetails === true ? { hideDetails: true } : {}),
     loadout,
   };
 }
@@ -153,6 +155,7 @@ export function validateEntry(entry, path) {
   if (!safeText(entry.character, LIMITS.maxCharacterLength) || !entry.character) errors.push('character（遊戲內 ID）必填。');
   if (typeof entry.slot !== 'string' || !/^[A-Za-z0-9_-]{1,32}$/.test(entry.slot)) errors.push('slot 格式無效。');
   if (!safeText(entry.label, LIMITS.maxLabelLength)) errors.push('label 格式無效。');
+  if (entry.hideDetails !== undefined && entry.hideDetails !== true) errors.push('hideDetails 只能是 true 或不填。');
   if (typeof entry.submittedAt !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,3})?Z$/.test(entry.submittedAt)
     || Number.isNaN(Date.parse(entry.submittedAt))) errors.push('submittedAt 必須是 UTC ISO 時間。');
   if (path !== undefined) {

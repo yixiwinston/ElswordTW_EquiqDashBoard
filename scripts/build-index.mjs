@@ -31,10 +31,12 @@ for (const owner of owners) {
       const errors = validateEntry(entry, path);
       if (errors.length) throw new Error(errors[0]);
       if (maxAgeDays > 0 && now - Date.parse(entry.submittedAt) > maxAgeDays * 86400000) { rejected.push({ path, reason: 'expired' }); continue; }
+      const summary = summarize(entry);
       entries.push({
         id: `${entry.owner.key}/${entry.slot}`,
         player: entry.owner.name, avatar: entry.owner.avatar || null, character: entry.character, slot: entry.slot, label: entry.label, submittedAt: entry.submittedAt,
-        ...summarize(entry),
+        // 不公開詳細數值：index.json 只留職業與總增幅，其餘細節不輸出（不是只在畫面上藏起來）。
+        ...(entry.hideDetails ? { hidden: true, job: summary.job, damage: summary.damage } : summary),
       });
     } catch (error) {
       rejected.push({ path, reason: String(error?.message ?? error).slice(0, 200) });

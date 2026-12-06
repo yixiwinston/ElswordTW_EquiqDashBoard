@@ -60,6 +60,7 @@ upload.html ──Discord 登入──► Worker（worker/src/index.js）──�
 9. **所有使用者文字都只經過 `textContent`。** `h()` 不會把字串當 HTML；另有 CSP（`index.html`、`upload.html` 的 meta）。
 10. **登入後導回的頁面只認固定代號**（`?return=upload` → `upload.html`），不接受網址，避免開放式重新導向。
 11. **配裝模擬器作者已同意開源使用**（2026-11-18 由使用者確認）。因此 PR 檢查與部署可以 checkout 並執行計算機 repo 的程式，網站也可以顯示它解碼出的裝備名稱與數值。使用者不是計算機作者；作者若調整內部模組，`scripts/lib/calculator.mjs` 需要跟著改。
+12. **「不公開詳細數值」只是不在 Dashboard 顯示**（2026-12-06）。上傳頁的勾選會在信封寫入 `hideDetails: true`，`build-index` 對這種配裝只輸出職業與總增幅（`hidden: true`），細節不進 `index.json`。但原始配裝檔仍在公開 repo 裡，上傳頁已向玩家說明；要真正保密得改成不把配裝存進公開 repo，屬架構變更。
 
 ## 名詞與數值定義
 
