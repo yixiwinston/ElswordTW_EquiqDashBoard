@@ -132,13 +132,15 @@ npx wrangler deploy
 
 ## 背景圖與插圖
 
-`site/config.js` 的 `art` 區塊：`background`（整頁背景）、`backgroundDim`（遮罩濃度）、`hero`（頁首插圖）、
+`site/config.js` 的 `art` 區塊：`background`（整頁背景）、`scene`（即時 3D 動態背景）、`backgroundDim`（遮罩濃度）、`hero`（頁首插圖）、
 `classArtDir`（職業橫幅資料夾）。把圖放進 `site/art/` 後改路徑即可。
 
 | 用途 | 建議放置路徑 | `config.js` 欄位 | 建議規格 |
 |---|---|---|---|
 | 整頁背景 | `site/art/background.webp` | `art.background` | 1920×1080 以上，橫式 |
-| 預設動態場景 | `site/art/scene.svg`（由 `node scripts/make-scene.mjs` 產生） | `art.background` | 月夜稻草人，純向量與 CSS 動畫；開啟「減少動態效果」的裝置會靜止 |
+| 預設動態場景 | `site/lib/tower-scene.js` | `art.scene = 'tower'` | 木造塔內部，Canvas 即時 3D、鏡頭仰視緩慢旋轉；分頁在背景時暫停，開啟「減少動態效果」的裝置只畫一張靜止畫面 |
+| 3D 場景的備用圖 | `site/art/tower.svg`（由 `node scripts/make-tower.mjs` 產生） | `art.background` | 同主題的平面向量圖，3D 場景載入前或失敗時顯示 |
+| 舊版動態場景 | `site/art/scene.svg`（由 `node scripts/make-scene.mjs` 產生） | `art.background`（並把 `scene` 留空） | 月夜稻草人，純向量與 CSS 動畫 |
 | 頁首插圖 | `site/art/hero.png` | `art.hero` | 去背，顯示高度 150px |
 | 職業橫幅 | `site/art/classes/<職業代碼>.png` | `art.classArtDir` | 4:1 橫幅（現有 240×60），顯示在明細面板 |
 | 職業頭像 | `site/art/icons/<職業代碼>.png` | `art.classIconDir` | 正方形（現有 52×52，從橫幅以臉部為中心手動裁切），顯示在列表列首 |

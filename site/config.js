@@ -8,8 +8,11 @@ export const CONFIG = {
   theme: 'dark',
   art: {
     // 整頁背景圖（固定不捲動、等比例填滿）。留空就是純色背景。
-    // 預設是程式產生的動態場景（scripts/make-scene.mjs）；另有靜態的 './art/background.svg' 可換。
-    background: './art/scene.svg',
+    // 有設定 scene 時，這張只在 3D 場景載入前或載入失敗時看得到。
+    // 其他可換的：'./art/scene.svg'（月夜稻草人，scripts/make-scene.mjs）、'./art/background.svg'（靜態）。
+    background: './art/tower.svg',
+    // 即時 3D 動態背景（site/lib/tower-scene.js）：'tower' = 塔內仰視、鏡頭緩慢旋轉。留空就只用上面的 background。
+    scene: 'tower',
     // 背景上蓋一層頁面底色的濃度（0–1）。圖越花、數字越要大，文字才看得清楚。
     backgroundDim: 0.3,
     // 頁首右側的插圖（寬螢幕才顯示）。留空不顯示。

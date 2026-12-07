@@ -83,6 +83,10 @@ export function applyArt() {
     root.style.setProperty('--bg-dim', `${Math.round(Math.min(1, Math.max(0, art.backgroundDim ?? 0.7)) * 100)}%`);
     root.classList.add('has-background');
   }
+  if (art.scene === 'tower') {
+    // 3D 場景蓋在 background 圖上面、遮罩（body::after）下面；載入失敗就留著 background 圖。
+    import('./tower-scene.js').then(m => m.mountTowerScene()).catch(() => {});
+  }
   if (art.hero) {
     const hero = $('hero-art');
     hero.onload = () => { hero.hidden = false; };

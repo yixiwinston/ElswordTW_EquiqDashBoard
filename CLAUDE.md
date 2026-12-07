@@ -3,7 +3,7 @@
 這份筆記給接手的開發者（或 Claude Code）讀，記錄專案現況、做過的決定與原因、還沒完成的事。
 部署步驟請看 `docs/DEPLOY.md`；這裡不重複。`README.md` 是給玩家看的公開說明，不放內部或架站資訊。
 
-最後更新：2026-12-06。專案在一般 Claude 對話中開發。GitHub repo 與 Pages 已上線（進度見 `docs/DEPLOY.md`「部署進度」）；GitHub App 已建立、私鑰已備妥；Discord 應用程式已建立、Redirect 已加；Cloudflare Worker 已部署並確認可回應（2026-12-06）；網站 `apiBase` 已填，待推上 main 後走一遍完整流程。
+最後更新：2026-12-08。專案在一般 Claude 對話中開發。GitHub repo 與 Pages 已上線（進度見 `docs/DEPLOY.md`「部署進度」）；GitHub App 已建立、私鑰已備妥；Discord 應用程式已建立、Redirect 已加；Cloudflare Worker 已部署並確認可回應（2026-12-06）；網站 `apiBase` 已填，待推上 main 後走一遍完整流程。
 
 ---
 
@@ -32,7 +32,8 @@ upload.html ──Discord 登入──► Worker（worker/src/index.js）──�
 | `site/lib/common.js` | 兩頁共用：DOM 小工具 `h()`、登入權杖、呼叫 API、套用背景 |
 | `site/lib/dash-format.js` | **格式規則唯一來源**。瀏覽器、Worker、Actions 都 import 這份 |
 | `site/config.js` | Worker 網址 `apiBase`、背景與圖示路徑 |
-| `site/art/` | 背景與插圖。`scene.svg` 由 `scripts/make-scene.mjs` 產生，不要手改；`classes/<職業代碼>.png` 是職業橫幅、`icons/<職業代碼>.png` 是從橫幅裁出的臉部頭像 |
+| `site/lib/tower-scene.js` | 預設背景：塔內 3D 場景（Canvas 即時投影，由 `config.js` 的 `art.scene` 開關） |
+| `site/art/` | 背景與插圖。`tower.svg`（3D 場景的備用圖）、`scene.svg`（舊版月夜稻草人）分別由 `scripts/make-tower.mjs`、`scripts/make-scene.mjs` 產生，不要手改；`classes/<職業代碼>.png` 是職業橫幅、`icons/<職業代碼>.png` 是從橫幅裁出的臉部頭像 |
 | `worker/src/index.js` | Discord OAuth、session、速率限制（Durable Object）、開 PR、`/api/me` |
 | `worker/wrangler.toml` | Worker 設定；密鑰不放這裡，用 `wrangler secret put` |
 | `scripts/validate-submission.mjs` | PR 檢查第一關 |
@@ -145,5 +146,6 @@ python3 security/frontend-xss.py       # 前端注入
 
 - 介面與說明一律用繁體中文。
 - 主要使用環境是 PC 1920×1080，也要能在手機上用。
-- 背景：預設用程式產生的月夜稻草人場景（青色滿月約佔寬度 0.6、有立體感；稻草人居中且有輪廓細節；雲 3～4 叢由左至右；草隨風擺；鳥偶爾停在手上；螢火蟲）。
+- 背景（2026-12-08 改）：預設用程式即時繪製的圓形多層木造塔內部（`tower-scene.js`）：鏡頭在塔底仰視、緩慢繞塔心旋轉，樓板突出、六角燈籠自轉搖晃、天窗光柱、浮塵，要有偽 3D 的立體感。主題參考遊戲副本的燈籠廳，但全部原創繪製、不描摹官方圖。
+  舊的月夜稻草人場景（`scene.svg`）保留可換回。
 - 不使用遊戲官方影片或立繪做 AI 重製。
