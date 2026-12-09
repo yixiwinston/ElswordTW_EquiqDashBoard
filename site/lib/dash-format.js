@@ -21,13 +21,21 @@ const COMMON_LOADOUT_KEYS = [
   'lowerwearAlternativeEnabled', 'masterBeastSpiritStoneColor', 'petSkillAttackEnabled',
   'nutProtectionPotionEnabled', 'nephronRaidEnabled', 'transcendenceSkillDamageSharePct',
   'classSkillVersions', 'bossHealthCondition',
+  // 制壓稱號：2026-12 起的計算機才有，只在玩家開啟時才會出現在匯出檔。
+  'suppressionTitleEnabled',
 ];
+// v4 與 v5 共用同一種封裝（strings 字典、[索引] 參照）；差別在 schemaVersion（3 → 4）：v5 的裝備選項是固定代號而不是名稱。
+const ARCHIVE_KEYS = [...COMMON_LOADOUT_KEYS, 'schemaVersion', 'fieldMapVersion', 'valueCodecVersion', 'strings'];
 const LOADOUT_KEYS = {
   // v3：frontend/loadout-transfer.ts 的 serializeLoadout（舊版匯出）。
   3: new Set([...COMMON_LOADOUT_KEYS, 'Stage.Adapt', 'Stage.CritRatePenalty', 'Stage.BossDEF']),
   // v4：frontend/loadout-archive.ts 的 encodeSingle（2026-11 起的匯出）。重複出現的文字收進 strings，values 以 [索引] 參照。
-  4: new Set([...COMMON_LOADOUT_KEYS, 'schemaVersion', 'fieldMapVersion', 'valueCodecVersion', 'strings']),
+  4: new Set(ARCHIVE_KEYS),
+  // v5：同一個 encodeSingle，2026-12-08（計算機 v5.02.05）起的匯出，schemaVersion 為 4。
+  5: new Set(ARCHIVE_KEYS),
 };
+// 各匯出版本對應的 schemaVersion（v3 沒有這個欄位）。
+const ARCHIVE_SCHEMA = { 4: 3, 5: 4 };
 // hideDetails：玩家選擇「不公開詳細數值」，Dashboard 只顯示總增幅。舊檔沒有這個欄位，視為公開。
 const ENTRY_KEYS = new Set(['format', 'formatVersion', 'owner', 'character', 'slot', 'label', 'submittedAt', 'hideDetails', 'loadout']);
 // 頭像只接受 Discord CDN 的固定格式，避免公開頁面去載入任意網址。
@@ -54,7 +62,7 @@ export function cleanText(value, max) {
   return String(value ?? '').normalize('NFC').replace(UNSAFE_TEXT_ALL, '').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
-/** 驗證計算機匯出的配裝（damage-calculator-loadout v3／v4）。回傳錯誤訊息陣列，空陣列代表通過。 */
+/** 驗證計算機匯出的配裝（damage-calculator-loadout v3／v4／v5）。回傳錯誤訊息陣列，空陣列代表通過。 */
 export function validateLoadout(loadout) {
   const errors = [];
   if (!isRecord(loadout)) return ['內容必須是 JSON 物件。'];
@@ -64,18 +72,20 @@ export function validateLoadout(loadout) {
   }
   for (const key of Object.keys(loadout)) if (!LOADOUT_KEYS[version].has(key)) errors.push(`不支援的欄位：${key.slice(0, 40)}`);
 
-  // v4 的文字字典：values 裡的 [n] 指向 strings[n]。
+  // v4／v5 的文字字典：values 裡的 [n] 指向 strings[n]。
+  const archived = Object.hasOwn(ARCHIVE_SCHEMA, version);
   let strings = [];
-  if (version === 4) {
+  if (archived) {
     if (loadout.fieldMapVersion !== 1 || loadout.valueCodecVersion !== 1) errors.push('不支援的欄位映射或字典編碼版本。');
-    if (loadout.schemaVersion !== undefined && loadout.schemaVersion !== 3) errors.push('schemaVersion 不支援。');
+    // 版本與 schemaVersion 必須配對，避免拿舊封裝夾帶新格式的內容。
+    if (loadout.schemaVersion !== ARCHIVE_SCHEMA[version]) errors.push('schemaVersion 不支援。');
     if (!Array.isArray(loadout.strings) || loadout.strings.length > LIMITS.maxValueKeys
       || loadout.strings.some(word => !safeText(word, LIMITS.maxStringLength))
       || new Set(loadout.strings).size !== loadout.strings.length) errors.push('strings 字典格式無效。');
     else strings = loadout.strings;
   }
   const cellOk = cell => primitive(cell)
-    || (version === 4 && Array.isArray(cell) && cell.length === 1 && Number.isInteger(cell[0]) && cell[0] >= 0 && cell[0] < strings.length);
+    || (archived && Array.isArray(cell) && cell.length === 1 && Number.isInteger(cell[0]) && cell[0] >= 0 && cell[0] < strings.length);
   if (typeof loadout.Job !== 'string' || !/^[A-Za-z]{1,8}$/.test(loadout.Job)) errors.push('Job 必須是職業代碼。');
   for (const key of ['Stage.Adapt', 'Stage.CritRatePenalty', 'Stage.BossDEF']) {
     if (loadout[key] !== undefined && loadout[key] !== null && !primitive(loadout[key])) errors.push(`${key} 格式無效。`);
@@ -91,7 +101,7 @@ export function validateLoadout(loadout) {
     }
   }
 
-  for (const key of ['lowerwearAlternativeEnabled', 'petSkillAttackEnabled', 'nutProtectionPotionEnabled', 'nephronRaidEnabled']) {
+  for (const key of ['lowerwearAlternativeEnabled', 'petSkillAttackEnabled', 'nutProtectionPotionEnabled', 'nephronRaidEnabled', 'suppressionTitleEnabled']) {
     if (loadout[key] !== undefined && typeof loadout[key] !== 'boolean') errors.push(`${key} 必須是布林值。`);
   }
   if (loadout.masterBeastSpiritStoneColor !== undefined && !['黃', '綠', ''].includes(loadout.masterBeastSpiritStoneColor)) {

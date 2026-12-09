@@ -14,7 +14,7 @@ export async function loadCalculator(calculator) {
   const classes = new Map(gameData.classes.classes.map(item => [item.id, item]));
   const firstClass = gameData.classes.classes.find(item => item.active);
   const blankState = () => ({
-    schemaVersion: 3, Job: firstClass.id, values: {}, lowerwearAlternativeEnabled: false,
+    schemaVersion: 4, Job: firstClass.id, values: {}, lowerwearAlternativeEnabled: false,
     masterBeastSpiritStoneColor: gameData.masterBeast.spiritStoneColorSelector.defaultColor,
     petSkillAttackEnabled: true, nutProtectionPotionEnabled: false, nephronRaidEnabled: false,
     transcendenceSkillDamageSharePct: 100,
@@ -48,12 +48,12 @@ export async function loadCalculator(calculator) {
   }
 
   /**
-   * 解碼匯出檔。v4 在計算機裡是「原樣還原」，不會逐欄核對裝備選項與數值；
-   * 所以先還原再轉回 v3，走 v3 的完整檢查，兩種版本的判定才一致，玩家也無法藉 v4 灌數字。
+   * 解碼匯出檔。v4、v5 在計算機裡是「原樣還原」，不會逐欄核對裝備選項與數值；
+   * 所以先還原再轉回 v3，走 v3 的完整檢查，各版本的判定才一致，玩家也無法藉 v4／v5 灌數字。
    */
   function decode(loadout) {
     const first = parseLoadoutJson(JSON.stringify(loadout), blankState(), gameData);
-    if (loadout.formatVersion !== 4) return first;
+    if (loadout.formatVersion !== 4 && loadout.formatVersion !== 5) return first;
     const { json, omittedFields } = serializeLoadout(first.state, gameData);
     const result = parseLoadoutJson(json, blankState(), gameData);
     const dropped = omittedFields.filter(key => first.state.values[key] !== '' && first.state.values[key] !== undefined);
