@@ -13,7 +13,8 @@ const state = {
   rawRates: new Set(), // 目前切到「黃字」顯示的數值（致命一擊／極大化）
   query: '',
   selected: null,  // 目前打開明細的配裝 id（owner/slot）
-  session: null,   // { token, name, avatar }
+  owner: null,     // 個人頁正在看的玩家（ownerKey）；null = 排行
+  session: null,   // { token, name, avatar, ownerKey }
 };
 
 function showNotice(message) {
@@ -26,9 +27,10 @@ function showNotice(message) {
 /** 右上角：未登入顯示登入按鈕；已登入顯示名稱與前往上傳頁的連結。上傳與管理都在 upload.html。 */
 function renderAccount() {
   const upload = h('a', { class: 'btn', href: './upload.html' }, state.session ? '上傳／管理我的配裝' : '上傳我的配裝');
+  const mine = state.session?.ownerKey && h('a', { class: 'btn', href: `#p-${state.session.ownerKey}` }, '我的 Dashboard');
   $('account').replaceChildren(...(state.session
-    ? [h('span', { class: 'handle' }, state.session.name), upload, h('button', { class: 'btn link', type: 'button', onclick: () => { clearSession(); state.session = null; renderAccount(); } }, '登出')]
-    : [upload]));
+    ? [h('span', { class: 'handle' }, state.session.name), mine, upload, h('button', { class: 'btn link', type: 'button', onclick: () => { clearSession(); state.session = null; renderAccount(); render(); } }, '登出')]
+    : [upload]).filter(Boolean));
 }
 
 function renderTiles() {
@@ -86,6 +88,7 @@ function statValue(attribute, value) {
 
 const wide = matchMedia('(min-width: 1200px)');
 const ENTRY_HASH = /^#e-([0-9a-f]{16})-([A-Za-z0-9_-]{1,32})$/;
+const PROFILE_HASH = /^#p-([0-9a-f]{16})$/;
 const ownerOf = entry => entry.id.split('/')[0];
 const hashOf = entry => `#e-${entry.id.replace('/', '-')}`;
 const className = job => state.index.classes.find(item => item.id === job)?.name ?? job;
@@ -117,6 +120,11 @@ function avatar(entry) {
 
 function select(id, { scroll = false, updateHash = true } = {}) {
   state.selected = id;
+  // 個人頁的網址固定是 #p-…（分享的是「這位玩家」），切換角色不改網址。
+  if (state.owner) {
+    renderProfile();
+    return;
+  }
   const entry = state.index.entries.find(item => item.id === id);
   if (updateHash) history.replaceState(null, '', entry ? hashOf(entry) : location.pathname + location.search);
   // 選到的配裝若被目前的職業篩選或搜尋擋住，就放寬條件讓它出現在列表裡。
@@ -130,10 +138,22 @@ function select(id, { scroll = false, updateHash = true } = {}) {
   if (scroll && entry) document.getElementById(`row-${entry.id}`)?.scrollIntoView({ block: wide.matches ? 'nearest' : 'start', behavior: 'smooth' });
 }
 
-function selectFromHash() {
+/** 依網址決定畫面：#p-<owner> 是個人頁，其餘是排行（#e-… 另外打開那一筆）。 */
+function route() {
+  const owner = PROFILE_HASH.exec(location.hash)?.[1] ?? null;
+  const entered = owner !== null && owner !== state.owner;
+  state.owner = owner;
+  $('tiles').hidden = $('ranking-panel').hidden = owner !== null;
+  $('profile').hidden = owner === null;
   const match = ENTRY_HASH.exec(location.hash);
   const id = match && `${match[1]}/${match[2]}`;
   if (id && state.index.entries.some(entry => entry.id === id)) select(id, { scroll: true, updateHash: false });
+  else render();
+  if (entered) scrollTo(0, 0);
+}
+
+function render() {
+  if (state.owner) renderProfile(); else renderRanking();
 }
 
 /** 一列數值。致命一擊、極大化預設顯示副本內實際機率，點擊切換成黃字總和。 */
@@ -145,7 +165,7 @@ function statRow(entry, attribute) {
     h('dd', {}, h('button', {
       type: 'button', 'aria-pressed': String(raw), class: raw ? 'raw' : '',
       title: raw ? '目前顯示黃字總和，點一下看副本內實際值' : '目前顯示副本內實際值，點一下看黃字總和',
-      onclick: () => { if (raw) state.rawRates.delete(attribute.key); else state.rawRates.add(attribute.key); renderRanking(); },
+      onclick: () => { if (raw) state.rawRates.delete(attribute.key); else state.rawRates.add(attribute.key); render(); },
     }, h('span', { class: 'tag' }, raw ? '黃字' : '副本內'), `${number.format(raw ? rate.raw : rate.actual)}%`)));
 }
 
@@ -170,12 +190,14 @@ function renderDetail(entry) {
       avatar(entry),
       h('div', { class: 'detail-title' },
         h('div', { class: 'character' }, entry.character),
-        h('div', { class: 'handle' }, entry.player)),
+        state.owner
+          ? h('div', { class: 'handle' }, entry.player)
+          : h('a', { class: 'handle player-link', href: `#p-${ownerOf(entry)}`, title: '看這位玩家的個人頁' }, entry.player)),
       h('div', { class: 'uploaded' }, '最後上傳', h('time', { dateTime: entry.submittedAt }, dateTime.format(new Date(entry.submittedAt))))),
     h('div', { class: 'headline' },
       h('div', {}, h('div', { class: 'big num' }, number.format(entry.damage)), h('div', { class: 'muted' }, '總增幅（純面板，不含 Buff／Debuff）')),
       h('div', { class: 'who' }, h('span', { class: 'badge' }, className(entry.job)), entry.label && h('span', { class: 'label' }, entry.label))),
-    siblings.length > 1 && h('div', { class: 'tabs', role: 'group', 'aria-label': `${entry.player} 的所有角色` },
+    !state.owner && siblings.length > 1 && h('div', { class: 'tabs', role: 'group', 'aria-label': `${entry.player} 的所有角色` },
       siblings.map(item => h('button', {
         class: 'chip', type: 'button', 'aria-pressed': String(item.id === entry.id), onclick: () => select(item.id, { scroll: true }),
       }, item.character, h('span', { class: 'count' }, className(item.job))))),
@@ -267,6 +289,66 @@ function renderRanking() {
   $('empty').textContent = state.index.entries.length ? '沒有符合條件的配裝。' : '還沒有人上傳配裝，成為第一個吧。';
 }
 
+// ---------- 個人頁 ----------
+
+/** 名次：總增幅比自己高的筆數 + 1（同分同名次）。 */
+function rankIn(entries, entry) {
+  return `第 ${entries.filter(item => item.damage > entry.damage).length + 1}／${entries.length} 名`;
+}
+
+function backToRanking() {
+  history.pushState(null, '', location.pathname + location.search);
+  route();
+}
+
+function profileCard(entry) {
+  const current = entry.id === state.selected;
+  const sameClass = state.index.entries.filter(item => item.job === entry.job);
+  return h('li', {},
+    h('button', {
+      type: 'button', class: 'card', 'aria-expanded': String(current), 'aria-current': current ? 'true' : undefined,
+      onclick: () => select(current && !wide.matches ? null : entry.id),
+    },
+      classArt(entry.job, 'banner'),
+      h('span', { class: 'who' },
+        h('span', { class: 'name' }, entry.character),
+        h('span', { class: 'badge' }, className(entry.job)),
+        entry.label && h('span', { class: 'label' }, entry.label),
+        entry.hidden && h('span', { class: 'badge muted-badge' }, '僅總增幅')),
+      h('span', { class: 'damage num' }, number.format(entry.damage)),
+      h('span', { class: 'ranks muted num' },
+        h('span', {}, `全站 ${rankIn(state.index.entries, entry)}`),
+        h('span', {}, `同職業 ${rankIn(sameClass, entry)}`))),
+    current && !wide.matches && renderDetail(entry));
+}
+
+function renderProfile() {
+  const entries = state.index.entries.filter(entry => ownerOf(entry) === state.owner)
+    .sort((a, b) => b.damage - a.damage);
+  const back = h('button', { class: 'btn', type: 'button', onclick: backToRanking }, '← 回排行');
+  if (wide.matches && !entries.some(entry => entry.id === state.selected)) state.selected = entries[0]?.id ?? null;
+  const selected = entries.find(entry => entry.id === state.selected);
+
+  if (!entries.length) {
+    const own = state.owner === state.session?.ownerKey;
+    $('profile').replaceChildren(back,
+      h('p', { class: 'empty' }, own ? '你還沒有上榜的配裝。剛送出的要等審核與部署完成，狀態在上傳頁查看。' : '找不到這位玩家的配裝。'),
+      ...(own ? [h('p', { class: 'empty' }, h('a', { class: 'btn', href: './upload.html' }, '前往上傳頁'))] : []));
+  } else {
+    // 名稱與頭像取最近一次上傳的那筆。
+    const latest = entries.reduce((a, b) => Date.parse(b.submittedAt) > Date.parse(a.submittedAt) ? b : a);
+    $('profile').replaceChildren(
+      h('div', { class: 'profile-head' },
+        avatar(latest),
+        h('div', { class: 'detail-title' },
+          h('h2', {}, latest.player),
+          h('p', { class: 'muted' }, `${entries.length} 個角色`)),
+        back),
+      h('ul', { class: 'cards' }, entries.map(profileCard)));
+  }
+  $('detail-panel').replaceChildren(selected ? renderDetail(selected) : h('p', { class: 'empty' }, '沒有可顯示的配裝。'));
+}
+
 // ---------- 啟動 ----------
 
 async function start() {
@@ -289,10 +371,9 @@ async function start() {
   }
   renderTiles();
   renderClassFilter();
-  renderRanking();
-  selectFromHash();
-  addEventListener('hashchange', selectFromHash);
-  wide.addEventListener('change', renderRanking);
+  route();
+  addEventListener('hashchange', route);
+  wide.addEventListener('change', render);
 }
 
 start();

@@ -42,6 +42,10 @@ async def main():
         for mode in ['discord', 'character', 'class', 'damage']:
             await page.select_option('#sort', mode)
             for row in await page.locator('.entry > button').all(): await row.click()
+        # 個人頁
+        await page.evaluate('owner => { location.hash = "#p-" + owner }', index['entries'][0]['id'].split('/')[0])
+        await page.wait_for_selector('.card')
+        for card in await page.locator('.card').all(): await card.click()
         await page.wait_for_timeout(500)
         pwned = await page.evaluate('window.__pwned')
         injected = await page.evaluate("document.querySelectorAll('main script, main svg, main [onerror], main [onload], main img[src^=\"javascript\"], .account img, .account script').length")

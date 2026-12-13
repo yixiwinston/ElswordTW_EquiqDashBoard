@@ -40,7 +40,9 @@ function readSession(token) {
     const payload = JSON.parse(new TextDecoder().decode(
       Uint8Array.from(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')), char => char.charCodeAt(0))));
     if (!(payload.exp > Date.now() / 1000)) return null;
-    return { token, name: String(payload.n ?? ''), avatar: String(payload.a ?? '') };
+    // ownerKey 只用來組出自己個人頁的網址（它本來就公開在 index.json 裡），不是權限依據。
+    const ownerKey = /^[0-9a-f]{16}$/.test(payload.k) ? payload.k : null;
+    return { token, name: String(payload.n ?? ''), avatar: String(payload.a ?? ''), ownerKey };
   } catch { return null; }
 }
 

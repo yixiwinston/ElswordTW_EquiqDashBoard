@@ -3,7 +3,7 @@
 這份筆記給接手的開發者（或 Claude Code）讀，記錄專案現況、做過的決定與原因、還沒完成的事。
 部署步驟請看 `docs/DEPLOY.md`；這裡不重複。`README.md` 是給玩家看的公開說明，不放內部或架站資訊。
 
-最後更新：2026-12-08。專案在一般 Claude 對話中開發。GitHub repo 與 Pages 已上線（進度見 `docs/DEPLOY.md`「部署進度」）；GitHub App 已建立、私鑰已備妥；Discord 應用程式已建立、Redirect 已加；Cloudflare Worker 已部署並確認可回應（2026-12-06）；網站 `apiBase` 已填，待推上 main 後走一遍完整流程。
+最後更新：2026-12-14。專案在一般 Claude 對話中開發。GitHub repo 與 Pages 已上線（進度見 `docs/DEPLOY.md`「部署進度」）；GitHub App 已建立、私鑰已備妥；Discord 應用程式已建立、Redirect 已加；Cloudflare Worker 已部署並確認可回應（2026-12-06）；網站 `apiBase` 已填，待推上 main 後走一遍完整流程。
 
 ---
 
@@ -27,7 +27,7 @@ upload.html ──Discord 登入──► Worker（worker/src/index.js）──�
 
 | 路徑 | 用途 |
 |---|---|
-| `site/index.html`, `site/app.js` | 主頁：列表（四種排序）、明細面板、背景 |
+| `site/index.html`, `site/app.js` | 主頁：列表（四種排序）、明細面板、背景；個人頁（網址 `#p-<owner key>`，只列一位玩家的角色與名次，可分享，資料一樣是公開的） |
 | `site/upload.html`, `site/upload.js` | 上傳頁：登入、角色名稱、選檔、「我的配裝」狀態 |
 | `site/lib/common.js` | 兩頁共用：DOM 小工具 `h()`、登入權杖、呼叫 API、套用背景 |
 | `site/lib/dash-format.js` | **格式規則唯一來源**。瀏覽器、Worker、Actions 都 import 這份 |
