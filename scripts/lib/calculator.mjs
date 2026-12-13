@@ -10,6 +10,11 @@ export async function loadCalculator(calculator) {
   const gameData = JSON.parse(await readFile(resolve(calculator, 'dist/data/game-data.json'), 'utf8'));
   const { parseLoadoutJson, serializeLoadout } = await calculatorModule('frontend/loadout-transfer.js');
   const { evaluateLoadout } = await calculatorModule('frontend/projection.js');
+  // 計算機 v5.02.05 起裝備選項在狀態裡是固定代號，顯示前要換回名稱；更舊的版本本來就是名稱，沒有這個模組。
+  const { catalogLabel } = await calculatorModule('frontend/catalog-identity.js').catch(error => {
+    if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
+    return {};
+  });
 
   const classes = new Map(gameData.classes.classes.map(item => [item.id, item]));
   const firstClass = gameData.classes.classes.find(item => item.active);
@@ -23,6 +28,9 @@ export async function loadCalculator(calculator) {
   const round = (value, digits = 2) => Number.isFinite(value) ? Number(value.toFixed(digits)) : null;
   const text = value => (value === undefined || value === null || value === '' ? null : String(value));
 
+  /** 欄位值的顯示名稱；沒有對應目錄的欄位（強化值、屬性等）照原值。 */
+  const label = (field, value) => text(value) && (text(catalogLabel?.(gameData, field, value)) ?? String(value));
+
   /** 依計算機的裝備版面整理成「群組 → 部位：裝備」；共用同一個選項的部位（左冰套裝）只列一次。 */
   function gearOf(values) {
     const groups = [];
@@ -30,7 +38,7 @@ export async function loadCalculator(calculator) {
       const seen = new Set();
       const items = [];
       for (const slot of gameData.layout.slots.filter(item => item.group === group.id && item.selectionField)) {
-        const item = text(values[slot.selectionField]);
+        const item = label(slot.selectionField, values[slot.selectionField]);
         if (!item || seen.has(slot.selectionField)) continue;
         seen.add(slot.selectionField);
         items.push({ slot: slot.sharedSelection ? '套裝' : slot.label, item });
@@ -41,7 +49,7 @@ export async function loadCalculator(calculator) {
       .filter(([, value]) => text(value)).map(([slot, value]) => ({ slot, item: String(value) }));
     if (weapon.length) groups.push({ id: 'weapon', name: '武器', items: weapon });
     // 右冰套效：玩家在計算機選的套裝效果（最多 3 組），不是依部位數量推算。
-    const sets = gameData.rightIceSets.selectionFields.map(field => text(values[field])).filter(Boolean)
+    const sets = gameData.rightIceSets.selectionFields.map(field => label(field, values[field])).filter(Boolean)
       .map(item => ({ slot: '', item }));
     if (sets.length) groups.push({ id: 'rightIceSets', name: '右冰套效', items: sets });
     return groups;
@@ -104,7 +112,7 @@ export async function loadCalculator(calculator) {
       rates: { critRatePct: rate(damage.combatRates?.critRate), extremizationPct: rate(damage.combatRates?.extremization) },
       spiritRecord,
       beastStoneColor: result.state.masterBeastSpiritStoneColor || null,
-      title: text(values['Effect.Title']),
+      title: label('Effect.Title', values['Effect.Title']),
       gear: gearOf(values),
       // 匯入時被計算機清掉的欄位數（通常代表檔案比目前的遊戲資料舊）。
       clearedFields: result.clearedFields.length,
