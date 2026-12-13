@@ -137,6 +137,7 @@ python3 security/frontend-xss.py       # 前端注入
 - **改格式規則只改 `site/lib/dash-format.js`**，三個執行環境會一起生效。計算機若在匯出檔新增頂層欄位，要加進 `LOADOUT_KEYS` 白名單，否則新檔會被擋。
 - **計算機更新導致解碼或計算失敗**時，只需改 `scripts/lib/calculator.mjs`。
 - **匯出格式 v3／v4／v5 都收**（v5 自 2026-12-09 起）。v4 是 2026-11 底起的封裝（`strings` 字典、`[索引]` 參照），v5 是 2026-12-08（計算機 v5.02.05）起的同一封裝，`schemaVersion` 從 3 變 4、裝備選項從名稱改成固定代號；`dash-format.js` 的 `ARCHIVE_SCHEMA` 要求版本與 `schemaVersion` 配對。計算機讀 v4／v5 是原樣還原、不核對裝備選項，所以 `calculator.mjs` 的 `decode()` 會把它們轉回 v3 再走一次完整檢查，避免藉 v4／v5 灌數字；不要拿掉這一步。計算機若再出新的 `formatVersion`，`dash-format.js` 的 `LOADOUT_KEYS`／`ARCHIVE_SCHEMA` 與 `decode()` 都要跟著改；`worker/test/dash-format.test.mjs` 是這道閘門的單元測試。
+- **已驗證的計算機版本**：v6.02.11（commit `92d55119b7380397cd13327a3a296eb4f9312438`，2026-12-13）。匯出格式仍是 v5、沒有新頂層欄位；用它重算現有 4 筆投稿與 v5 匯出檔，數字與先前完全相同。
 - **提高 `CALCULATOR_REF` 前先確認格式相容**：PR 檢查與部署用的是該 commit 的計算機。若釘在不認得新版匯出的舊 commit，玩家的新檔會在 PR 檢查被退回，即使 Dashboard 的格式閘門已放行。
 - **改 Worker 的 API 形狀**時，同步更新 `worker/test/worker.test.mjs`、`security/mock-upstream.mjs`、`security/attack.mjs`。
 - **改 workflow**時保持權限拆分：執行外部程式的 job 不可有寫入權限；檢查腳本必須取自 base 分支，PR 內容只當資料讀（不要改用 `pull_request_target` 執行 PR 程式）。
