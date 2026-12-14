@@ -3,6 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { loadoutDetail } from './loadout-detail.mjs';
 
 /** 載入已建置的計算機（需先在該目錄執行 pnpm install && pnpm run build）。 */
 export async function loadCalculator(calculator) {
@@ -119,5 +120,11 @@ export async function loadCalculator(calculator) {
     };
   }
 
-  return { gameData, classes, summarize };
+  /** 個人頁的裝備細節。顯示檔案本身的設定，不套用排行基準。 */
+  function detail(entry) {
+    const { bossHealthCondition, ...loadout } = entry.loadout;
+    return loadoutDetail(gameData, decode(loadout).state, label);
+  }
+
+  return { gameData, classes, summarize, detail };
 }

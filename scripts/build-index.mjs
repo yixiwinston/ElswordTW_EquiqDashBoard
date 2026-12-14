@@ -2,7 +2,7 @@
 // 解碼與數值計算直接呼叫配裝模擬器建置後的模組（見 scripts/lib/calculator.mjs），所以數字會跟計算機頁面一致，
 // 計算機資料更新後重新部署就會跟著更新。
 //   node scripts/build-index.mjs --calculator <已建置的 damage-calculator 目錄> [--out site/data/index.json]
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateEntry } from '../site/lib/dash-format.js';
@@ -18,10 +18,14 @@ const loadoutsDir = resolve(root, option('--loadouts', 'data/loadouts'));
 const maxAgeDays = Number(process.env.ENTRY_MAX_AGE_DAYS ?? 180);
 const now = Date.now();
 
-const { gameData, classes, summarize } = await loadCalculator(calculator);
+const { gameData, classes, summarize, detail } = await loadCalculator(calculator);
 
 const entries = [];
 const rejected = [];
+// 裝備細節一筆一檔，個人頁打開時才載入；每次重建前清掉，已下架或改為不公開的才不會留著。
+const detailDir = join(dirname(outFile), 'detail');
+await rm(detailDir, { recursive: true, force: true });
+await mkdir(detailDir, { recursive: true });
 const owners = (await readdir(loadoutsDir, { withFileTypes: true }).catch(() => [])).filter(item => item.isDirectory());
 for (const owner of owners) {
   for (const file of (await readdir(join(loadoutsDir, owner.name))).filter(name => name.endsWith('.json')).sort()) {
@@ -38,6 +42,14 @@ for (const owner of owners) {
         // 不公開詳細數值：index.json 只留職業與總增幅，其餘細節不輸出（不是只在畫面上藏起來）。
         ...(entry.hideDetails ? { hidden: true, job: summary.job, damage: summary.damage } : summary),
       });
+      if (!entry.hideDetails) {
+        // 細節整理失敗不影響上榜，個人頁只是看不到這一筆的細節。
+        try {
+          await writeFile(join(detailDir, `${entry.owner.key}-${entry.slot}.json`), `${JSON.stringify({ sections: detail(entry) })}\n`);
+        } catch (error) {
+          console.warn(`  裝備細節失敗 ${path}：${String(error?.message ?? error).slice(0, 200)}`);
+        }
+      }
     } catch (error) {
       rejected.push({ path, reason: String(error?.message ?? error).slice(0, 200) });
     }

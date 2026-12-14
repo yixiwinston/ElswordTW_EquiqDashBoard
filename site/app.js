@@ -14,6 +14,8 @@ const state = {
   query: '',
   selected: null,  // 目前打開明細的配裝 id（owner/slot）
   owner: null,     // 個人頁正在看的玩家（ownerKey）；null = 排行
+  details: new Map(), // 個人頁的裝備細節：id → 區塊陣列；null = 讀取中；false = 讀不到
+  openSections: new Set(['armor', 'weapon', 'accessories']), // 展開中的細節區塊
   session: null,   // { token, name, avatar, ownerKey }
 };
 
@@ -209,7 +211,41 @@ function renderDetail(entry) {
       h('dl', { class: 'stats' }, stats.map(attribute => statRow(entry, attribute)))),
     !hidden && entry.spiritRecord?.length > 0 && h('section', {}, h('h3', {}, '賦靈錄'),
       h('div', { class: 'tabs' }, entry.spiritRecord.map(job => h('span', { class: 'badge' }, className(job))))),
-    !hidden && h('section', {}, h('h3', {}, '裝備'), renderGear(entry)));
+    !hidden && h('section', {}, h('h3', {}, '裝備'), renderGear(entry)),
+    !hidden && state.owner && renderFullDetail(entry));
+}
+
+// ---------- 裝備細節（只在個人頁） ----------
+
+async function loadDetail(id) {
+  state.details.set(id, null);
+  try {
+    const response = await fetch(`./data/detail/${id.replace('/', '-')}.json`, { cache: 'no-cache' });
+    if (!response.ok) throw new Error(String(response.status));
+    const { sections } = await response.json();
+    if (!Array.isArray(sections)) throw new Error('format');
+    state.details.set(id, sections);
+  } catch {
+    state.details.set(id, false);
+  }
+  render();
+}
+
+function renderFullDetail(entry) {
+  if (!state.details.has(entry.id)) queueMicrotask(() => { if (!state.details.has(entry.id)) loadDetail(entry.id); });
+  const sections = state.details.get(entry.id);
+  return h('section', { class: 'full-detail' },
+    h('h3', {}, '裝備細節'),
+    sections === false ? h('p', { class: 'muted' }, '這份配裝的細節讀不到，請稍後重新整理。')
+      : !sections ? h('p', { class: 'muted' }, '載入中…')
+        : sections.map(section => h('details', {
+          open: state.openSections.has(section.id),
+          ontoggle: event => { if (event.target.open) state.openSections.add(section.id); else state.openSections.delete(section.id); },
+        },
+          h('summary', {}, section.title),
+          h('div', { class: 'detail-cards' }, section.cards.map(card => h('div', { class: 'gear-card' },
+            h('h4', {}, card.title),
+            h('dl', { class: 'detail-rows' }, card.rows.map(([name, value]) => h('div', {}, h('dt', {}, name), h('dd', {}, value))))))))));
 }
 
 // 右冰、飾品分左右兩欄：左欄是頭部與武飾，其餘放右欄。

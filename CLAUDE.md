@@ -39,7 +39,8 @@ upload.html ──Discord 登入──► Worker（worker/src/index.js）──�
 | `scripts/validate-submission.mjs` | PR 檢查第一關 |
 | `scripts/check-with-calculator.mjs` | PR 檢查第二關：用計算機實算 |
 | `scripts/lib/calculator.mjs` | **對計算機內部模組的依賴全部在這裡** |
-| `scripts/build-index.mjs` | `data/loadouts/**` → `site/data/index.json` |
+| `scripts/lib/loadout-detail.mjs` | 個人頁的裝備細節（防具、武器、飾品、冰裝、聖獸、其他效果）；欄位名稱與單位對照計算機的裝備面板 |
+| `scripts/build-index.mjs` | `data/loadouts/**` → `site/data/index.json` 與 `site/data/detail/<owner>-<slot>.json`（不公開詳細數值的不產生） |
 | `scripts/make-demo-data.mjs` | 用計算機的公開範例產生 10 筆示範資料到 `demo/` |
 | `data/loadouts/<owner>/Dash_<slot>.json` | 投稿資料（由 Worker 寫入，不要手動加） |
 | `security/` | 可重跑的攻擊測試與自檢報告（`security/README.md`）；未修補風險在本機的 `RISKS.local.md` |
@@ -144,7 +145,7 @@ python3 security/frontend-xss.py       # 前端注入
 - **改 workflow**時保持權限拆分：執行外部程式的 job 不可有寫入權限；檢查腳本必須取自 base 分支，PR 內容只當資料讀（不要改用 `pull_request_target` 執行 PR 程式）。
 - **Worker 改用自訂網域**時，更新 `index.html` 與 `upload.html` 的 CSP `connect-src`。
 - 前端不要用 `innerHTML` 插入任何資料。
-- 不要提交：`security/.dev.vars`、`*.pem`、`*.local.md`、`node_modules/`、`.wrangler/`、`site/data/index.json`（已在 `.gitignore`）。
+- 不要提交：`security/.dev.vars`、`*.pem`、`*.local.md`、`node_modules/`、`.wrangler/`、`site/data/index.json`、`site/data/detail/`（已在 `.gitignore`）。
 
 ## 使用者偏好
 

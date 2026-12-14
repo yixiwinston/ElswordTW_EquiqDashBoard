@@ -28,6 +28,9 @@ async def main():
     index['classes'] = [{'id': c['id'], 'name': PAYLOADS[0], 'attackType': None} for c in index['classes']]
     index['attributes'] = [{'key': a['key'], 'name': PAYLOADS[1], 'unit': PAYLOADS[3]} for a in index['attributes']]
     (site / 'data/index.json').write_text(json.dumps(index), 'utf8')
+    for path in (site / 'data/detail').glob('*.json'):
+        sections = [{**poison(s), 'id': 'armor'} for s in json.loads(path.read_text('utf8'))['sections']]
+        path.write_text(json.dumps({'sections': sections}), 'utf8')
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(site))
     handler.log_message = lambda *a: None
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
