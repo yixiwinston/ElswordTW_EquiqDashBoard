@@ -9,10 +9,16 @@ import { loadoutDetail } from './loadout-detail.mjs';
 export async function loadCalculator(calculator) {
   const calculatorModule = path => import(pathToFileURL(resolve(calculator, 'dist', path)).href);
   const gameData = JSON.parse(await readFile(resolve(calculator, 'dist/data/game-data.json'), 'utf8'));
-  const { parseLoadoutJson, serializeLoadout } = await calculatorModule('frontend/loadout-transfer.js');
+  const { parseLoadoutJson, serializeLoadout, exportWorkingLoadout } = await calculatorModule('frontend/loadout-transfer.js');
   const { evaluateLoadout } = await calculatorModule('frontend/projection.js');
+  const { criticalTierRate, extremizationTierRate } = await calculatorModule('calculation/probability.js');
   // 計算機 v5.02.05 起裝備選項在狀態裡是固定代號，顯示前要換回名稱；更舊的版本本來就是名稱，沒有這個模組。
   const { catalogLabel } = await calculatorModule('frontend/catalog-identity.js').catch(error => {
+    if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
+    return {};
+  });
+  // 冷卻減少的合計只用在試算表轉換；計算機 v6.01.06 起才有。
+  const { rightIceCooldown } = await calculatorModule('frontend/right-ice-cooldown.js').catch(error => {
     if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
     return {};
   });
@@ -75,15 +81,19 @@ export async function loadCalculator(calculator) {
    */
   const STANDARD_BOSS_DEFENSE = '83.94';
   const BEAST_SKILL_ENABLED_FIELDS = ['Armor', 'Ring1', 'Ring2'].map(part => `MasterBeast.${part}.Skill.Enabled`);
+  const ENGRAVING_ENABLED_FIELDS = [1, 2, 3].map(line => `Weapon.Engraving.${line}.Enabled`);
   function standardize(state) {
     const values = { ...state.values, 'Stage.BossDEF': STANDARD_BOSS_DEFENSE };
     // 聖獸技能（盔甲、兩個戒指）一律不參與計算。
     for (const field of BEAST_SKILL_ENABLED_FIELDS) values[field] = 0;
+    // 武器刻印石一律不計入（2026-12-20 使用者決定）；效果與數值保留，試算表轉換仍會讀取。
+    for (const field of ENGRAVING_ENABLED_FIELDS) values[field] = 0;
     // 努特的庇護（特殊靈藥）一律不套用。
     return { ...state, values, nutProtectionPotionEnabled: false };
   }
 
-  function summarize(entry) {
+  /** 解碼、套用排行基準並實算；排行與試算表轉換共用，兩邊才會是同一份數字。 */
+  function evaluate(entry) {
     // Boss 體力條件（只算 > 50% 或 ≤ 50%）一律不採用，所有人都以完整場比較（2026-12-06 使用者決定）。
     // 否則同一份裝備只要切換這個設定，總增幅就會變，強者或排熱也會被算成 0。
     const { bossHealthCondition, ...loadout } = entry.loadout;
@@ -94,6 +104,11 @@ export async function loadCalculator(calculator) {
     const evaluation = evaluateLoadout(gameData, result.state, false, false, 0, 0);
     const damage = evaluation.damage?.result;
     if (!damage) throw new Error(evaluation.damageError?.message ?? '這份配裝無法計算。');
+    return { result, damage, evaluation };
+  }
+
+  function summarize(entry) {
+    const { result, damage } = evaluate(entry);
     const stats = {};
     for (const [key, stat] of Object.entries(damage.attributes.stats)) stats[key] = round(stat.finalTotal);
     // 強者（Boss 體力 > 50%）與排熱（≤ 50%）是條件傷害，計算機只在 conditionalDamage 給值，stats 裡固定是 0。
@@ -126,5 +141,66 @@ export async function loadCalculator(calculator) {
     return loadoutDetail(gameData, decode(loadout).state, label);
   }
 
-  return { gameData, classes, summarize, detail };
+  /** 「匯出命名配置」的檔案（damage-calculator-profile）換回一般配裝匯出檔；其他檔案原樣傳回。只給本機的轉換工具用。 */
+  function unwrapProfile(file) {
+    if (file?.format !== 'damage-calculator-profile') return file;
+    return JSON.parse(exportWorkingLoadout(parseLoadoutJson(JSON.stringify(file), blankState(), gameData).state));
+  }
+
+  /** 轉成「實戰戰力」試算表所需的原始資料；對應規則在 sheet-convert.mjs。 */
+  function sheetSource(entry) {
+    const { result: { state }, damage, evaluation } = evaluate(entry);
+    const show = field => label(field, state.values[field]);
+    const stats = {};
+    for (const [key, stat] of Object.entries(damage.attributes.stats)) {
+      // 兩件下衣是取平均，來源也要折半，扣除時才對得上合計。
+      const half = list => (list ?? []).map(item => ({ sourceId: item.sourceId, valuePct: item.valuePct / 2 }));
+      stats[key] = {
+        total: stat.totalBeforeCap,
+        sources: [...stat.sharedSources, ...half(stat.lowerwearASources), ...half(stat.lowerwearBSources)],
+      };
+    }
+    const magical = damage.attack.attackType === 'magical';
+    return {
+      job: state.Job,
+      attack: {
+        type: damage.attack.attackType, power: damage.attack.attackPower, max: damage.attack.upperDamage,
+        weapon: magical ? damage.attack.weaponMagicalAttack : damage.attack.weaponPhysicalAttack,
+      },
+      stats,
+      strongerPct: damage.attributes.conditionalDamage?.strongerPct ?? 0,
+      heatPct: damage.attributes.conditionalDamage?.heatPct ?? 0,
+      criticalTierRate, extremizationTierRate,
+      // 和計算機「冷卻減少%」卡片相同：右冰裝備與套效，加上共鳴、聖獸頭飾、賦靈錄。
+      cooldownPct: rightIceCooldown
+        ? rightIceCooldown(gameData, state.values) + (evaluation.cooldownSources ?? []).reduce((sum, item) => sum + item.valuePct, 0)
+        : null,
+      engravings: [1, 2, 3].map(line => ({
+        effect: state.values[`Weapon.Engraving.${line}.Effect`] ?? null,
+        value: state.values[`Weapon.Engraving.${line}.Value`] ?? null,
+      })),
+      suppressionTitle: state.suppressionTitleEnabled === true,
+      stage: { adapt: state.values['Stage.Adapt'], critRatePenalty: state.values['Stage.CritRatePenalty'] },
+      nephronRaid: state.nephronRaidEnabled === true,
+      transcendenceShare: state.transcendenceSkillDamageSharePct ?? 100,
+      classSkills: state.classSkillVersions ?? {},
+      beastStoneColor: state.masterBeastSpiritStoneColor,
+      values: {
+        peak: show('Peak.Option'), environment: show('Effect.Environment'), consumable: show('Effect.Consumable'),
+        emblem: show('Effect.Emblem'), title: show('Effect.Title'),
+        faceTop: show('Accessory.FaceTop'), faceBottom: show('Accessory.FaceBottom'),
+        ring: show('Accessory.Ring1'), earring: show('Accessory.Earring'),
+        armorSet: show('Left.Armor.SetColor'), atmaElement: show('Atma.Element'), atmaColor: show('Atma.Color'),
+        weaponType: state.values['Weapon.Type'], weaponEnhancement: show('Weapon.ENHC'),
+      },
+      // 順序就是試算表的列順序：上衣、下衣、手套、鞋子。
+      armor: [['Upper', 'Upper', '上衣'], ['Lowerwear', 'Bottom', '下衣'], ['Gloves', 'Gloves', '手套'], ['Shoes', 'Shoes', '鞋子']]
+        .map(([id, enhancement, name]) => ({
+          name, type: show(`Innerwear.${id}.Type`), enhancement: show(`Left.Armor.${enhancement}.ENHC`),
+          magazine: show(`Innerwear.${id}.Magazine.Type`), magazineLevel: show(`Innerwear.${id}.Magazine.Level`),
+        })),
+    };
+  }
+
+  return { gameData, classes, summarize, detail, sheetSource, unwrapProfile };
 }
