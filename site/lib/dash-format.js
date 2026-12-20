@@ -5,6 +5,7 @@ export const LIMITS = Object.freeze({
   maxBytes: 32 * 1024,       // 計算機匯出約 3–4 KB
   maxValueKeys: 600,         // 目前欄位代碼約 300 個
   maxStringLength: 64,
+  maxCircuitLength: 1024,    // 電路板多列資料（一格 JSON 文字），其他欄位仍以 maxStringLength 為限
   maxSlotsPerOwner: 5,       // 同一位玩家可保留的檔案數（不同職業／用途各一份）；同檔名視為更新
   maxNameLength: 24,
   maxCharacterLength: 24,    // 遊戲內角色 ID
@@ -46,7 +47,17 @@ const isRecord = value => !!value && typeof value === 'object' && !Array.isArray
 const UNSAFE_TEXT = /[\u0000-\u001f\u007f-\u009f<>\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
 const UNSAFE_TEXT_ALL = new RegExp(UNSAFE_TEXT.source, 'g');
 const safeText = (value, max) => typeof value === 'string' && value.length <= max && !UNSAFE_TEXT.test(value);
-const primitive = value => (typeof value === 'number' && Number.isFinite(value)) || safeText(value, LIMITS.maxStringLength);
+/** 電路板的多列資料：計算機把 [{ attribute, percentageValue }] 存成一格 JSON 文字，列數多時會超過一般欄位的字數上限。 */
+function circuitRows(value) {
+  if (!safeText(value, LIMITS.maxCircuitLength) || !value.startsWith('[')) return false;
+  let rows;
+  try { rows = JSON.parse(value); } catch { return false; }
+  return rows.length > 0 && rows.every(row => isRecord(row) && Object.keys(row).length === 2
+    && safeText(row.attribute, LIMITS.maxStringLength)
+    && (row.percentageValue === null || (typeof row.percentageValue === 'number' && row.percentageValue >= 0 && row.percentageValue <= 0.18)));
+}
+const cellText = value => safeText(value, LIMITS.maxStringLength) || circuitRows(value);
+const primitive = value => (typeof value === 'number' && Number.isFinite(value)) || cellText(value);
 
 export function byteLength(text) {
   return new TextEncoder().encode(text).length;
@@ -80,7 +91,7 @@ export function validateLoadout(loadout) {
     // 版本與 schemaVersion 必須配對，避免拿舊封裝夾帶新格式的內容。
     if (loadout.schemaVersion !== ARCHIVE_SCHEMA[version]) errors.push('schemaVersion 不支援。');
     if (!Array.isArray(loadout.strings) || loadout.strings.length > LIMITS.maxValueKeys
-      || loadout.strings.some(word => !safeText(word, LIMITS.maxStringLength))
+      || loadout.strings.some(word => !cellText(word))
       || new Set(loadout.strings).size !== loadout.strings.length) errors.push('strings 字典格式無效。');
     else strings = loadout.strings;
   }
@@ -128,11 +139,37 @@ export function validateLoadout(loadout) {
   return errors;
 }
 
-/** 讀玩家上傳的原始文字：大小、JSON、格式一次檢查完。 */
+// 「匯出所選配置」「匯出全部配置」的檔案版本 → 裡面的快照等同哪一版單一配裝（frontend/loadout-archive.ts 的 encodeLibrary）。
+const PROFILE_LOADOUT_VERSION = { 2: 4, 3: 5 };
+const PROFILE_FORMATS = ['damage-calculator-profile', 'damage-calculator-profiles'];
+
+/**
+ * 計算機的命名配置檔換成單一配裝（v4／v5），之後走同一套檢查；其他檔案原樣傳回。
+ * 只取配裝本身：配置名稱、建立時間、比較基準都不帶走，也就不會進到公開的 repo。
+ */
+export function unwrapProfile(file) {
+  if (!isRecord(file) || !PROFILE_FORMATS.includes(file.format)) return { loadout: file };
+  if (!Object.hasOwn(PROFILE_LOADOUT_VERSION, file.version) || file.schemaVersion !== 1
+    || !Array.isArray(file.profiles) || !Array.isArray(file.snapshots)) return { error: '不支援的配置檔版本，請用最新版的配裝模擬器重新匯出。' };
+  if (file.profiles.length !== 1) {
+    return { error: `這個檔案有 ${file.profiles.length} 份配置，一次只能上傳一份。請在配裝模擬器選好配置，改用「匯出所選配置」。` };
+  }
+  const index = file.profiles[0]?.loadout;
+  const snapshot = Number.isInteger(index) ? file.snapshots[index] : undefined;
+  if (!isRecord(snapshot)) return { error: '配置檔的內容不完整，請重新匯出。' };
+  return { loadout: {
+    ...snapshot, format: 'damage-calculator-loadout', formatVersion: PROFILE_LOADOUT_VERSION[file.version],
+    fieldMapVersion: file.fieldMapVersion, valueCodecVersion: file.valueCodecVersion, strings: file.strings,
+  } };
+}
+
+/** 讀玩家上傳的原始文字：大小、JSON、格式一次檢查完。命名配置檔會先換成單一配裝。 */
 export function parseUpload(text) {
   if (byteLength(text) > LIMITS.maxBytes) return { errors: [`檔案超過 ${LIMITS.maxBytes / 1024} KB。`] };
-  let loadout;
-  try { loadout = JSON.parse(text); } catch { return { errors: ['檔案不是有效的 JSON。'] }; }
+  let file;
+  try { file = JSON.parse(text); } catch { return { errors: ['檔案不是有效的 JSON。'] }; }
+  const { loadout, error } = unwrapProfile(file);
+  if (error) return { errors: [error] };
   const errors = validateLoadout(loadout);
   return errors.length ? { errors } : { errors, loadout };
 }
