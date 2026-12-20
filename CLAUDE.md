@@ -40,6 +40,7 @@ upload.html ──Discord 登入──► Worker（worker/src/index.js）──�
 | `scripts/check-with-calculator.mjs` | PR 檢查第二關：用計算機實算 |
 | `scripts/lib/calculator.mjs` | **對計算機內部模組的依賴全部在這裡** |
 | `scripts/lib/loadout-detail.mjs` | 個人頁的裝備細節（防具、武器、飾品、冰裝、聖獸、其他效果）；欄位名稱與單位對照計算機的裝備面板 |
+| `scripts/lib/sheet-convert.mjs`、`scripts/convert-to-sheet.mjs` | 把配裝轉成外服「實戰戰力」試算表左側輸入區的內容（指令列工具，未接到網站）。規則、暫定對應與待確認項目見 `docs/SHEET-CONVERT.md` |
 | `scripts/build-index.mjs` | `data/loadouts/**` → `site/data/index.json` 與 `site/data/detail/<owner>-<slot>.json`（不公開詳細數值的不產生） |
 | `scripts/make-demo-data.mjs` | 用計算機的公開範例產生 10 筆示範資料到 `demo/` |
 | `data/loadouts/<owner>/Dash_<slot>.json` | 投稿資料（由 Worker 寫入，不要手動加） |
@@ -71,7 +72,7 @@ upload.html ──Discord 登入──► Worker（worker/src/index.js）──�
 - **聖獸精靈石顏色、賦靈錄**：直接取自匯出檔。
 - **強者、排熱**：條件傷害（Boss 體力 > 50%／≤ 50%），取自計算機的 `attributes.conditionalDamage`，不是 `stats`（`stats` 裡固定為 0）。
 - **Boss 體力條件（`bossHealthCondition`）一律忽略**，所有配裝都以完整場（強者、排熱各半場）計算（2026-12-06 使用者決定）。否則同一份裝備切換設定就能改變總增幅，強者或排熱也會被算成 0。
-- **排行統一基準**（2026-12-06 使用者決定；`calculator.mjs` 的 `standardize()`）：不管匯出檔怎麼設，計算時一律套用：Boss 防禦 83.94%、聖獸技能（盔甲與兩個戒指）不參與計算、努特的庇護（特殊靈藥）不套用。上傳的檔案本身不改，玩家不需額外操作。
+- **排行統一基準**（2026-12-06 使用者決定；`calculator.mjs` 的 `standardize()`）：不管匯出檔怎麼設，計算時一律套用：Boss 防禦 83.94%、聖獸技能（盔甲與兩個戒指）不參與計算、武器刻印石不計入（2026-12-20 使用者決定；試算表轉換仍會讀取刻印石）、努特的庇護（特殊靈藥）不套用。上傳的檔案本身不改，玩家不需額外操作。
 - **制壓稱號**（`suppressionTitleEnabled`，計算機 v5.02.05 新增，只在玩家開啟時出現在匯出檔）：照檔案內容計算（2026-12-09 暫定，待使用者確認）。實測同一份配裝開啟後總增幅約 +3.8%（81,537,246 → 84,633,597）。若要統一基準，在 `standardize()` 處理。
 - **其餘匯出檔自帶的開關**（`nephronRaidEnabled` 襲擊戰、`petSkillAttackEnabled` 寵物技能）：照檔案內容計算，檔案有開就算進總增幅（2026-11-18 使用者決定；努特靈藥原本也照檔案，12-06 改為一律不套用）。
 
@@ -111,6 +112,7 @@ App 已建立並安裝到本 repo（App ID `5843445`、Installation ID `18391426
 6. **部署失敗沒有通知**：每日排程重建若因計算機更新而壞掉，不會有人知道。建議把 `CALCULATOR_REF` 固定到確認過的 commit。
 7. **其他已知風險**：詳見本機的 `security/RISKS.local.md`（`*.local.md` 已 gitignore，不會提交；新 clone 不會有這份，需向維護者取得）。repo 是公開的，**尚未修補的漏洞細節不要寫進任何會提交的檔案**。
 8. 缺 LICENSE 與正式的隱私／資料移除說明。（計算機作者與出處已標示在 `index.html`、`upload.html` 頁尾。）
+9. **試算表轉換**：超級彈匣 I／II 先不計入，待詢問計算機原作者能否補上等級與效果；網站的格式閘門會退回「命名配置」檔（`damage-calculator-profile`）。接網站的時機由使用者決定。其餘見 `docs/SHEET-CONVERT.md` 第 8 節。
 
 ## 常用指令
 
