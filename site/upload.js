@@ -36,11 +36,12 @@ async function chooseFile(file) {
   state.check = null;
   state.result = null;
   if (file) {
-    if (file.size > LIMITS.maxBytes) state.check = { errors: [`檔案超過 ${LIMITS.maxBytes / 1024} KB，不像是配裝模擬器的匯出檔。`] };
+    if (file.size > LIMITS.maxBytes) state.check = { errors: [`檔案超過 ${LIMITS.maxBytes / 1024} KB。如果是「匯出全部配置」的檔案，請改用「匯出所選配置」。`] };
     else {
       const content = await file.text();
       const { errors, loadout } = parseUpload(content);
-      state.check = { errors, loadout, content };
+      // 送出換算後的單一配裝，不送原始檔：命名配置檔裡的配置名稱與比較基準不離開玩家的瀏覽器。
+      state.check = { errors, loadout, content: loadout && JSON.stringify(loadout) };
     }
   }
   renderCheck();

@@ -31,7 +31,7 @@ Cloudflare Worker ── 驗身分／伺服器成員／帳號年齡／速率限�
 
 ## 檔案格式
 
-玩家上傳的就是計算機匯出的原檔（`format: "damage-calculator-loadout"`，`formatVersion` 3、4 或 5；計算機 2026-11 起匯出 v4、2026-12-08 起匯出 v5，兩者都把重複文字收進 `strings` 字典、`values` 以 `[索引]` 參照，v5 的裝備選項是固定代號），**檔名不限**，大小 32 KB 以內。
+玩家上傳的是計算機的匯出檔。「匯出所選配置」的命名配置檔（`format: "damage-calculator-profile"`，`version` 2 或 3）會先由 `dash-format.js` 的 `unwrapProfile()` 換成單一配裝，repo 只存單一配裝（`format: "damage-calculator-loadout"`，`formatVersion` 3、4 或 5；計算機 2026-11 起匯出 v4、2026-12-08 起匯出 v5，兩者都把重複文字收進 `strings` 字典、`values` 以 `[索引]` 參照，v5 的裝備選項是固定代號），**檔名不限**，大小 32 KB 以內。
 Worker 會包一層信封，並以 `Dash_<slot>.json` 的名稱寫進 repo；`<slot>` 是「角色名稱＋備註」的雜湊，
 所以同一個角色名稱與備註再上傳就是更新同一份，玩家給的檔名不會被採用：
 
@@ -39,7 +39,7 @@ Worker 會包一層信封，並以 `Dash_<slot>.json` 的名稱寫進 repo；`<s
 { "format": "dash-entry", "formatVersion": 1,
   "owner": { "key": "16 位十六進位", "name": "Discord 使用者名稱", "avatar": "Discord CDN 頭像網址或空字串" },
   "character": "遊戲內 ID", "slot": "c 加 15 位十六進位", "label": "備註", "submittedAt": "2026-11-17T01:00:00.000Z",
-  "loadout": { "...計算機匯出內容原封不動..." } }
+  "loadout": { "...計算機的單一配裝內容..." } }
 ```
 
 計算機日後在匯出檔新增頂層欄位時，要把欄位名加進 `dash-format.js` 的 `LOADOUT_KEYS`，否則新檔會被擋（刻意採白名單）。

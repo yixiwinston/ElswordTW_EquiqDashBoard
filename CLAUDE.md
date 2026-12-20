@@ -114,7 +114,7 @@ App 已建立並安裝到本 repo（App ID `5843445`、Installation ID `18391426
 6. **部署失敗沒有通知**：每日排程重建若因計算機更新而壞掉，不會有人知道。建議把 `CALCULATOR_REF` 固定到確認過的 commit。
 7. **其他已知風險**：詳見本機的 `security/RISKS.local.md`（`*.local.md` 已 gitignore，不會提交；新 clone 不會有這份，需向維護者取得）。repo 是公開的，**尚未修補的漏洞細節不要寫進任何會提交的檔案**。
 8. 缺 LICENSE 與正式的隱私／資料移除說明。（計算機作者與出處已標示在 `index.html`、`upload.html` 頁尾。）
-9. **試算表轉換**：超級彈匣 I／II 先不計入，待詢問計算機原作者能否補上等級與效果；網站的格式閘門會退回「命名配置」檔（`damage-calculator-profile`）。KR_Calc 分數上線前建議先取得試算表作者同意。其餘見 `docs/SHEET-CONVERT.md` 第 8 節。
+9. **試算表轉換**：超級彈匣 I／II 先不計入，待詢問計算機原作者能否補上等級與效果。KR_Calc 分數上線前建議先取得試算表作者同意。其餘見 `docs/SHEET-CONVERT.md` 第 8 節。
 
 ## 常用指令
 
@@ -142,8 +142,10 @@ python3 security/frontend-xss.py       # 前端注入
 - **改格式規則只改 `site/lib/dash-format.js`**，三個執行環境會一起生效。計算機若在匯出檔新增頂層欄位，要加進 `LOADOUT_KEYS` 白名單，否則新檔會被擋。
 - **計算機更新導致解碼或計算失敗**時，只需改 `scripts/lib/calculator.mjs`。
 - **匯出格式 v3／v4／v5 都收**（v5 自 2026-12-09 起）。v4 是 2026-11 底起的封裝（`strings` 字典、`[索引]` 參照），v5 是 2026-12-08（計算機 v5.02.05）起的同一封裝，`schemaVersion` 從 3 變 4、裝備選項從名稱改成固定代號；`dash-format.js` 的 `ARCHIVE_SCHEMA` 要求版本與 `schemaVersion` 配對。計算機讀 v4／v5 是原樣還原、不核對裝備選項，所以 `calculator.mjs` 的 `decode()` 會把它們轉回 v3 再走一次完整檢查，避免藉 v4／v5 灌數字；不要拿掉這一步。計算機若再出新的 `formatVersion`，`dash-format.js` 的 `LOADOUT_KEYS`／`ARCHIVE_SCHEMA` 與 `decode()` 都要跟著改；`worker/test/dash-format.test.mjs` 是這道閘門的單元測試。
+- **命名配置檔**（2026-12-20 起）：計算機的「匯出所選配置」產生 `damage-calculator-profile`，`dash-format.js` 的 `unwrapProfile()` 在瀏覽器與 Worker 把它換成 v4／v5 單一配裝，之後走同一套檢查；PR 閘門與 repo 仍只認單一配裝。配置名稱與比較基準刻意不帶走。「匯出全部配置」只有一份時可收，多份會請玩家改用「匯出所選配置」。計算機的檔案 `version` 再升級時要改 `PROFILE_LOADOUT_VERSION`。
+- **電路板多列**：計算機把多列電路板存成一格 JSON 文字，會超過一般欄位的 64 字；`circuitRows()` 只對這種結構放寬到 1024 字。
 - **裝備名稱**：v5.02.05 起計算機的狀態裡存固定代號（如 `right-ice-…`），`calculator.mjs` 用 `catalogLabel()` 換回名稱再寫進 `index.json`。升級計算機後除了比對數字，也要看裝備與稱號顯示的是不是名稱。
-- **已驗證的計算機版本**：v6.02.11（commit `92d55119b7380397cd13327a3a296eb4f9312438`，2026-12-13）。匯出格式仍是 v5、沒有新頂層欄位；用它重算現有 4 筆投稿與 v5 匯出檔，數字與先前完全相同。
+- **已驗證的計算機版本**：v6.03.09（2026-12-20；計算程式與資料同 commit `15553fc`）。單一配裝仍是 v5、沒有新頂層欄位，現有 4 筆投稿與 5 份匯出檔都能解碼、沒有被清掉的欄位。先前驗證過 v6.02.11（`92d55119b7380397cd13327a3a296eb4f9312438`）。
 - **提高 `CALCULATOR_REF` 前先確認格式相容**：PR 檢查與部署用的是該 commit 的計算機。若釘在不認得新版匯出的舊 commit，玩家的新檔會在 PR 檢查被退回，即使 Dashboard 的格式閘門已放行。
 - **改 Worker 的 API 形狀**時，同步更新 `worker/test/worker.test.mjs`、`security/mock-upstream.mjs`、`security/attack.mjs`。
 - **改 workflow**時保持權限拆分：執行外部程式的 job 不可有寫入權限；檢查腳本必須取自 base 分支，PR 內容只當資料讀（不要改用 `pull_request_target` 執行 PR 程式）。
