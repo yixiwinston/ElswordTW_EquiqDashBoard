@@ -6,8 +6,23 @@ const number = new Intl.NumberFormat('zh-TW');
 const dateTime = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'medium', timeStyle: 'short' });
 const date = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'medium' });
 const shortDate = new Intl.DateTimeFormat('zh-TW', { month: 'numeric', day: 'numeric' });
+/**
+ * 兩種分數，部署時都算好放在 index.json；左上角的按鈕只切換顯示哪一個。
+ * value 是 null 代表這份配裝換算不出來（排最後，不給名次）。
+ */
+const SCORES = {
+  yakumo: {
+    name: '總增幅', caption: '總增幅（純面板，不含 Buff／Debuff）', value: entry => entry.damage,
+    note: () => '數值由配裝模擬器重新計算：Boss 防禦統一 83.94%、聖獸技能、武器刻印石與努特的靈藥不計入，其餘關卡設定依各自檔案；不同職業之間僅供參考。',
+  },
+  kr: {
+    name: '實戰戰力', caption: '實戰戰力（KR_Calc，含統一的寵物、藥水與隊伍增益預設值）', value: entry => entry.kr ?? null,
+    note: () => `分數依韓服試算表「실질전투력」${state.index?.krSheetVersion ? ` ver.${state.index.krSheetVersion}` : ''} 的公式換算。寵物、秘傳原石、藥水、隊伍增益等八雲_Calc 沒有的項目，所有人都用同一組預設值；和總增幅的單位不同，不能互相比較。`,
+  },
+};
 const state = {
   index: null,
+  score: 'yakumo', // 目前顯示的分數（SCORES 的鍵）
   classFilter: 'all',
   sort: 'discord',
   rawRates: new Set(), // 目前切到「黃字」顯示的數值（致命一擊／極大化）
@@ -22,6 +37,16 @@ const state = {
 function showNotice(message) {
   $('notice').textContent = message;
   $('notice').hidden = !message;
+}
+
+const scoreOf = entry => SCORES[state.score].value(entry);
+const scoreText = entry => scoreOf(entry) === null ? '無法換算' : number.format(scoreOf(entry));
+const byScore = (a, b) => (scoreOf(b) ?? -1) - (scoreOf(a) ?? -1);
+
+function renderScoreToggle() {
+  for (const button of document.querySelectorAll('#score-toggle button')) button.setAttribute('aria-pressed', String(button.value === state.score));
+  $('score-note').textContent = SCORES[state.score].note();
+  $('sort').querySelector('[value="damage"]').textContent = `依${SCORES[state.score].name}`;
 }
 
 // ---------- 總覽與排行 ----------
@@ -76,7 +101,7 @@ function visibleEntries() {
     discord: (a, b) => byPlayer(a, b) || byClass(a, b) || byCharacter(a, b),
     character: (a, b) => byCharacter(a, b) || byPlayer(a, b),
     class: (a, b) => byClass(a, b) || byPlayer(a, b) || byCharacter(a, b),
-    damage: (a, b) => b.damage - a.damage,
+    damage: byScore,
   }[state.sort];
   return entries.sort(by);
 }
@@ -197,14 +222,14 @@ function renderDetail(entry) {
           : h('a', { class: 'handle player-link', href: `#p-${ownerOf(entry)}`, title: '看這位玩家的個人頁' }, entry.player)),
       h('div', { class: 'uploaded' }, '最後上傳', h('time', { dateTime: entry.submittedAt }, dateTime.format(new Date(entry.submittedAt))))),
     h('div', { class: 'headline' },
-      h('div', {}, h('div', { class: 'big num' }, number.format(entry.damage)), h('div', { class: 'muted' }, '總增幅（純面板，不含 Buff／Debuff）')),
+      h('div', {}, h('div', { class: 'big num' }, scoreText(entry)), h('div', { class: 'muted' }, SCORES[state.score].caption)),
       h('div', { class: 'who' }, h('span', { class: 'badge' }, className(entry.job)), entry.label && h('span', { class: 'label' }, entry.label))),
     !state.owner && siblings.length > 1 && h('div', { class: 'tabs', role: 'group', 'aria-label': `${entry.player} 的所有角色` },
       siblings.map(item => h('button', {
         class: 'chip', type: 'button', 'aria-pressed': String(item.id === entry.id), onclick: () => select(item.id, { scroll: true }),
       }, item.character, h('span', { class: 'count' }, className(item.job))))),
     // 玩家選擇不公開詳細數值：index.json 本來就沒有細節，這裡只放說明。
-    hidden && h('p', { class: 'hidden-note' }, '這位玩家選擇不公開詳細數值，只顯示總增幅。'),
+    hidden && h('p', { class: 'hidden-note' }, '這位玩家選擇不公開詳細數值，只顯示分數。'),
     !hidden && h('div', { class: 'facts' }, facts.map(fact => h('span', {}, fact))),
     !hidden && h('section', {}, h('h3', {}, '角色數值'),
       h('p', { class: 'muted' }, '致命一擊與極大化有遞減，表上是副本內的實際機率；點一下切換成黃字總和。'),
@@ -290,7 +315,7 @@ function renderRanking() {
     state.selected = entries[0]?.id ?? null;
   }
   const selected = state.index.entries.find(entry => entry.id === state.selected);
-  const top = Math.max(1, ...entries.map(entry => entry.damage));
+  const top = Math.max(1, ...entries.map(entry => scoreOf(entry) ?? 0));
 
   // 分組排列時，每換一位玩家（或一個職業）插入一列小標題。
   const groupOf = { discord: entry => [ownerOf(entry), entry.player], class: entry => [entry.job, className(entry.job)] }[state.sort];
@@ -308,16 +333,16 @@ function renderRanking() {
         // 窄螢幕再點一次收合；寬螢幕右側面板常駐，不收合。
         onclick: () => select(current && !wide.matches ? null : entry.id),
       },
-        // 列首：依 Discord ID 排時放頭像，依職業／遊戲內 ID 排時放職業圖示，依總增幅排時放名次。
-        state.sort === 'discord' ? avatar(entry) : state.sort === 'damage' ? h('span', { class: 'rank num' }, i + 1) : classArt(entry.job),
+        // 列首：依 Discord ID 排時放頭像，依職業／遊戲內 ID 排時放職業圖示，依分數排時放名次。
+        state.sort === 'discord' ? avatar(entry) : state.sort === 'damage' ? h('span', { class: 'rank num' }, scoreOf(entry) === null ? '—' : i + 1) : classArt(entry.job),
         h('span', { class: 'who' },
           h('span', { class: 'name' }, entry.character),
           h('span', { class: 'badge' }, className(entry.job)),
           state.sort !== 'discord' && h('span', { class: 'label handle' }, entry.player),
           entry.label && h('span', { class: 'label' }, entry.label),
-          entry.hidden && h('span', { class: 'badge muted-badge', title: '不公開詳細數值' }, '僅總增幅')),
-        h('span', { class: 'damage num' }, number.format(entry.damage)),
-        h('span', { class: 'bar', 'aria-hidden': 'true' }, h('span', { style: `width:${(entry.damage / top * 100).toFixed(1)}%` }))),
+          entry.hidden && h('span', { class: 'badge muted-badge', title: '不公開詳細數值' }, '僅分數')),
+        h('span', { class: 'damage num' }, scoreText(entry)),
+        h('span', { class: 'bar', 'aria-hidden': 'true' }, h('span', { style: `width:${((scoreOf(entry) ?? 0) / top * 100).toFixed(1)}%` }))),
       current && !wide.matches && renderDetail(entry))].filter(Boolean);
   }));
   $('detail-panel').replaceChildren(...(selected ? [renderDetail(selected)] : [h('p', { class: 'empty' }, '點左邊任一列看配裝明細。')]));
@@ -327,9 +352,10 @@ function renderRanking() {
 
 // ---------- 個人頁 ----------
 
-/** 名次：總增幅比自己高的筆數 + 1（同分同名次）。 */
+/** 名次：目前的分數比自己高的筆數 + 1（同分同名次）。 */
 function rankIn(entries, entry) {
-  return `第 ${entries.filter(item => item.damage > entry.damage).length + 1}／${entries.length} 名`;
+  if (scoreOf(entry) === null) return '—';
+  return `第 ${entries.filter(item => scoreOf(item) > scoreOf(entry)).length + 1}／${entries.length} 名`;
 }
 
 function backToRanking() {
@@ -350,8 +376,8 @@ function profileCard(entry) {
         h('span', { class: 'name' }, entry.character),
         h('span', { class: 'badge' }, className(entry.job)),
         entry.label && h('span', { class: 'label' }, entry.label),
-        entry.hidden && h('span', { class: 'badge muted-badge' }, '僅總增幅')),
-      h('span', { class: 'damage num' }, number.format(entry.damage)),
+        entry.hidden && h('span', { class: 'badge muted-badge' }, '僅分數')),
+      h('span', { class: 'damage num' }, scoreText(entry)),
       h('span', { class: 'ranks muted num' },
         h('span', {}, `全站 ${rankIn(state.index.entries, entry)}`),
         h('span', {}, `同職業 ${rankIn(sameClass, entry)}`))),
@@ -360,7 +386,7 @@ function profileCard(entry) {
 
 function renderProfile() {
   const entries = state.index.entries.filter(entry => ownerOf(entry) === state.owner)
-    .sort((a, b) => b.damage - a.damage);
+    .sort(byScore);
   const back = h('button', { class: 'btn', type: 'button', onclick: backToRanking }, '← 回排行');
   if (wide.matches && !entries.some(entry => entry.id === state.selected)) state.selected = entries[0]?.id ?? null;
   const selected = entries.find(entry => entry.id === state.selected);
@@ -396,6 +422,14 @@ async function start() {
   $('search').addEventListener('input', event => { state.query = event.target.value; renderRanking(); });
   $('sort').addEventListener('change', event => { state.sort = event.target.value; renderRanking(); });
 
+  $('score-toggle').addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button || button.value === state.score || !state.index) return;
+    state.score = button.value;
+    renderScoreToggle();
+    render();
+  });
+
   try {
     // index.json 由 GitHub Actions 在每次合併後重建；no-cache 讓瀏覽器每次都向伺服器確認版本。
     const response = await fetch('./data/index.json', { cache: 'no-cache' });
@@ -406,6 +440,7 @@ async function start() {
     showNotice('目前讀不到排行資料，請稍後重新整理。');
   }
   renderTiles();
+  renderScoreToggle();
   renderClassFilter();
   route();
   addEventListener('hashchange', route);

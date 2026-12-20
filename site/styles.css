@@ -102,6 +102,13 @@ button, select, input { font: inherit; color: inherit; }
 .panel > *, .filters > * { min-width: 0; }
 .panel-head { display: grid; gap: 4px; }
 
+/* 左上角的分數切換：兩段式按鈕，目前的那一段反白。 */
+.segmented { display: inline-flex; margin-top: 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); padding: 3px; }
+.segmented button { all: unset; box-sizing: border-box; cursor: pointer; min-height: 32px; padding: 4px 14px; border-radius: 999px; font-size: .9rem; color: var(--text-2); white-space: nowrap; }
+.segmented button:hover { color: var(--text); }
+.segmented button[aria-pressed="true"] { background: var(--text); color: var(--surface); font-weight: 600; }
+.segmented button:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+
 .filters { display: grid; gap: 10px; }
 .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
 .chip {
