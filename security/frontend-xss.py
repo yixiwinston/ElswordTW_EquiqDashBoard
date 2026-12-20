@@ -23,10 +23,11 @@ async def main():
         entry.update(poison({k: v for k, v in entry.items() if k not in keep}))
         entry['avatar'] = 'javascript:window.__pwned=1'
         entry['stats'] = {k: 1 for k in entry['stats']} if isinstance(entry['stats'], dict) else {}
-        entry['damage'] = 1
+        entry['damage'] = entry['kr'] = 1
     index['entries'][0]['avatar'] = 'x" onerror="window.__pwned=1'
     index['classes'] = [{'id': c['id'], 'name': PAYLOADS[0], 'attackType': None} for c in index['classes']]
     index['attributes'] = [{'key': a['key'], 'name': PAYLOADS[1], 'unit': PAYLOADS[3]} for a in index['attributes']]
+    index['krSheetVersion'] = PAYLOADS[0]
     (site / 'data/index.json').write_text(json.dumps(index), 'utf8')
     for path in (site / 'data/detail').glob('*.json'):
         sections = [{**poison(s), 'id': 'armor'} for s in json.loads(path.read_text('utf8'))['sections']]
@@ -45,6 +46,9 @@ async def main():
         for mode in ['discord', 'character', 'class', 'damage']:
             await page.select_option('#sort', mode)
             for row in await page.locator('.entry > button').all(): await row.click()
+        # 切到 KR_Calc 分數
+        await page.click('#score-toggle button[value="kr"]')
+        for row in await page.locator('.entry > button').all(): await row.click()
         # 個人頁
         await page.evaluate('owner => { location.hash = "#p-" + owner }', index['entries'][0]['id'].split('/')[0])
         await page.wait_for_selector('.card')

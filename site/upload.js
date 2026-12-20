@@ -184,7 +184,7 @@ function renderForm() {
         h('input', { id: 'label', name: 'label', type: 'text', maxLength: LIMITS.maxLabelLength })),
       h('div', { class: 'field toggle' },
         h('label', {}, h('input', { id: 'hideDetails', name: 'hideDetails', type: 'checkbox' }), ' 不公開詳細數值'),
-        h('span', { class: 'muted' }, 'Dashboard 上只顯示總增幅；攻擊力、角色數值、裝備等細節不會顯示。注意：原始配裝檔仍會存放在公開的 GitHub 儲存庫，懂得查看的人還是看得到。之後想改，在下方「我的配裝」按「更新」即可。')),
+        h('span', { class: 'muted' }, 'Dashboard 上只顯示分數（八雲_Calc 與 KR_Calc）；攻擊力、角色數值、裝備等細節不會顯示。注意：原始配裝檔仍會存放在公開的 GitHub 儲存庫，懂得查看的人還是看得到。之後想改，在下方「我的配裝」按「更新」即可。')),
       h('div', { id: 'check', class: 'upload' }),
       h('p', { class: 'muted' }, `會連同你的 Discord 使用者名稱（${state.session.name}）與頭像一起公開顯示。`),
       h('div', { class: 'actions' }, h('button', { id: 'send', class: 'btn primary', type: 'submit', disabled: true }, '送出審核'))));

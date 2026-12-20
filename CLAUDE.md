@@ -40,7 +40,8 @@ upload.html ──Discord 登入──► Worker（worker/src/index.js）──�
 | `scripts/check-with-calculator.mjs` | PR 檢查第二關：用計算機實算 |
 | `scripts/lib/calculator.mjs` | **對計算機內部模組的依賴全部在這裡** |
 | `scripts/lib/loadout-detail.mjs` | 個人頁的裝備細節（防具、武器、飾品、冰裝、聖獸、其他效果）；欄位名稱與單位對照計算機的裝備面板 |
-| `scripts/lib/sheet-convert.mjs`、`scripts/convert-to-sheet.mjs` | 把配裝轉成外服「實戰戰力」試算表左側輸入區的內容（指令列工具，未接到網站）。規則、暫定對應與待確認項目見 `docs/SHEET-CONVERT.md` |
+| `scripts/lib/sheet-convert.mjs`、`scripts/convert-to-sheet.mjs` | 把配裝轉成外服「實戰戰力」試算表左側輸入區的內容（指令列工具，也供 KR_Calc 分數使用）。規則、暫定對應與待確認項目見 `docs/SHEET-CONVERT.md` |
+| `scripts/lib/kr-score.mjs`、`scripts/lib/kr-score-data.mjs` | KR_Calc 分數：重現試算表 ver.3.0.25 的公式與職業參數（`docs/SHEET-CONVERT.md` 第 9 節） |
 | `scripts/build-index.mjs` | `data/loadouts/**` → `site/data/index.json` 與 `site/data/detail/<owner>-<slot>.json`（不公開詳細數值的不產生） |
 | `scripts/make-demo-data.mjs` | 用計算機的公開範例產生 10 筆示範資料到 `demo/` |
 | `data/loadouts/<owner>/Dash_<slot>.json` | 投稿資料（由 Worker 寫入，不要手動加） |
@@ -63,11 +64,12 @@ upload.html ──Discord 登入──► Worker（worker/src/index.js）──�
 9. **所有使用者文字都只經過 `textContent`。** `h()` 不會把字串當 HTML；另有 CSP（`index.html`、`upload.html` 的 meta）。
 10. **登入後導回的頁面只認固定代號**（`?return=upload` → `upload.html`），不接受網址，避免開放式重新導向。
 11. **配裝模擬器作者已同意開源使用**（2026-11-18 由使用者確認）。因此 PR 檢查與部署可以 checkout 並執行計算機 repo 的程式，網站也可以顯示它解碼出的裝備名稱與數值。使用者不是計算機作者；作者若調整內部模組，`scripts/lib/calculator.mjs` 需要跟著改。
-12. **「不公開詳細數值」只是不在 Dashboard 顯示**（2026-12-06）。上傳頁的勾選會在信封寫入 `hideDetails: true`，`build-index` 對這種配裝只輸出職業與總增幅（`hidden: true`），細節不進 `index.json`。但原始配裝檔仍在公開 repo 裡，上傳頁已向玩家說明；要真正保密得改成不把配裝存進公開 repo，屬架構變更。
+12. **「不公開詳細數值」只是不在 Dashboard 顯示**（2026-12-06）。上傳頁的勾選會在信封寫入 `hideDetails: true`，`build-index` 對這種配裝只輸出職業與兩種分數（`hidden: true`），細節不進 `index.json`。但原始配裝檔仍在公開 repo 裡，上傳頁已向玩家說明；要真正保密得改成不把配裝存進公開 repo，屬架構變更。
 
 ## 名詞與數值定義
 
 - **總增幅**：使用者定義為「純面板可提供的傷害總增幅，不算角色額外 Buff／Debuff」。目前取計算機算出的理論傷害，外部破防與無視防禦加成固定為 0、不帶入 Buff 模擬器。程式在 `scripts/lib/calculator.mjs` 的 `summarize()`（`evaluateLoadout(gameData, state, false, false, 0, 0)`）。
+- **KR_Calc 分數**（2026-12-20 使用者決定）：左上角切換，預設八雲_Calc；重新整理會回到預設。值是 `index.json` 的 `kr`，部署時算好，`null` 表示換算不出來（排最後、不給名次）。前端所有分數都經過 `app.js` 的 `SCORES`／`scoreOf()`，不要直接讀 `entry.damage`。
 - **致命一擊、極大化**：有非線性遞減。表上預設顯示副本內實際值（`combatRates.*.finalRate`）；點擊切換「黃字」（`baseRawStatPct`，計算機的「角色屬性合計」，不含職業被動那段遞減來源）。
 - **聖獸精靈石顏色、賦靈錄**：直接取自匯出檔。
 - **強者、排熱**：條件傷害（Boss 體力 > 50%／≤ 50%），取自計算機的 `attributes.conditionalDamage`，不是 `stats`（`stats` 裡固定為 0）。
@@ -112,7 +114,7 @@ App 已建立並安裝到本 repo（App ID `5843445`、Installation ID `18391426
 6. **部署失敗沒有通知**：每日排程重建若因計算機更新而壞掉，不會有人知道。建議把 `CALCULATOR_REF` 固定到確認過的 commit。
 7. **其他已知風險**：詳見本機的 `security/RISKS.local.md`（`*.local.md` 已 gitignore，不會提交；新 clone 不會有這份，需向維護者取得）。repo 是公開的，**尚未修補的漏洞細節不要寫進任何會提交的檔案**。
 8. 缺 LICENSE 與正式的隱私／資料移除說明。（計算機作者與出處已標示在 `index.html`、`upload.html` 頁尾。）
-9. **試算表轉換**：超級彈匣 I／II 先不計入，待詢問計算機原作者能否補上等級與效果；網站的格式閘門會退回「命名配置」檔（`damage-calculator-profile`）。接網站的時機由使用者決定。其餘見 `docs/SHEET-CONVERT.md` 第 8 節。
+9. **試算表轉換**：超級彈匣 I／II 先不計入，待詢問計算機原作者能否補上等級與效果；網站的格式閘門會退回「命名配置」檔（`damage-calculator-profile`）。KR_Calc 分數上線前建議先取得試算表作者同意。其餘見 `docs/SHEET-CONVERT.md` 第 8 節。
 
 ## 常用指令
 
