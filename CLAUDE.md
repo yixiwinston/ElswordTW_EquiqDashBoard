@@ -33,6 +33,7 @@ upload.html ──Discord 登入──► Worker（worker/src/index.js）──�
 | `site/lib/dash-format.js` | **格式規則唯一來源**。瀏覽器、Worker、Actions 都 import 這份 |
 | `site/config.js` | Worker 網址 `apiBase`、背景與圖示路徑 |
 | `site/lib/tower-scene.js` | 預設背景：塔內 3D 場景（Canvas 即時投影，由 `config.js` 的 `art.scene` 開關） |
+| `site/lib/fortress-scene.js` | 另一個動態背景「帝國要塞」（WebGL2，`art.scene = 'fortress'`）：基地內斜俯角環繞，偶爾有軍機起降；時刻表 `EVENTS` 與鏡頭週期同步，改 `CAM.period` 要一起調。主題名稱與切換（「王城內」＝`tower`、「軍事基地前」＝`fortress`）在 `common.js` 的 `SCENES`，玩家的選擇存在 localStorage，`art.scene` 只是預設值 |
 | `site/art/` | 背景與插圖。`tower.svg`（3D 場景的備用圖）、`scene.svg`（舊版月夜稻草人）分別由 `scripts/make-tower.mjs`、`scripts/make-scene.mjs` 產生，不要手改；`classes/<職業代碼>.png` 是職業橫幅、`icons/<職業代碼>.png` 是從橫幅裁出的臉部頭像 |
 | `worker/src/index.js` | Discord OAuth、session、速率限制（Durable Object）、開 PR、`/api/me` |
 | `worker/wrangler.toml` | Worker 設定；密鑰不放這裡，用 `wrangler secret put` |
