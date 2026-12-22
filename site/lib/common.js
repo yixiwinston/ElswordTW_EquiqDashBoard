@@ -75,19 +75,65 @@ export async function api(session, path, options = {}, onUnauthorized = () => {}
   return body;
 }
 
+const SCENE_KEY = 'dash-scene';
+// 可選的背景主題。background 是 3D 場景載入前或載入失敗時看到的底圖；沒寫就用 config.js 的 art.background。
+const SCENES = {
+  tower: { label: '王城內', load: () => import('./tower-scene.js').then(m => m.mountTowerScene) },
+  fortress: { label: '軍事基地前', background: 'linear-gradient(#141c24, #3f5a62)', load: () => import('./fortress-scene.js').then(m => m.mountFortressScene) },
+};
+let currentScene = null;
+let stopScene = null;
+
+/** 玩家選過的主題（存在這台裝置的瀏覽器），沒選過就用 config.js 的預設。 */
+function savedScene() {
+  try {
+    const saved = localStorage.getItem(SCENE_KEY);
+    if (Object.hasOwn(SCENES, saved)) return saved;
+  } catch { /* 無法使用儲存空間時用預設 */ }
+  return CONFIG.art.scene;
+}
+
+async function showScene(name) {
+  if (name === currentScene) return;
+  currentScene = name;
+  const { background, load } = SCENES[name];
+  const image = background ?? (CONFIG.art.background ? `url(${JSON.stringify(CONFIG.art.background)})` : 'none');
+  document.documentElement.style.setProperty('--bg-image', image);
+  for (const button of document.querySelectorAll('#scene-toggle button')) button.setAttribute('aria-pressed', String(button.value === name));
+  stopScene?.();
+  stopScene = null;
+  try {
+    const mount = await load();
+    if (currentScene === name) stopScene = mount(); // 載入期間又切到別的主題就不掛
+  } catch { /* 載入失敗就留著底圖 */ }
+}
+
+/** 頁首的主題選擇（只有主頁有 #scene-toggle；上傳頁沿用選好的主題）。 */
+function renderSceneToggle() {
+  $('scene-toggle')?.replaceChildren(...Object.entries(SCENES).map(([value, { label }]) => h('button', {
+    type: 'button', value, 'aria-pressed': 'false',
+    onclick: () => {
+      try { localStorage.setItem(SCENE_KEY, value); } catch { /* 存不了就只在這次有效 */ }
+      showScene(value);
+    },
+  }, label)));
+}
+
 /** 套用 config.js 的佈景、背景圖與頁首插圖。 */
 export function applyArt() {
   const root = document.documentElement;
   if (CONFIG.theme === 'dark' || CONFIG.theme === 'light') root.dataset.theme = CONFIG.theme;
   const art = CONFIG.art ?? {};
-  if (art.background) {
-    root.style.setProperty('--bg-image', `url(${JSON.stringify(art.background)})`);
+  const hasScene = Object.hasOwn(SCENES, art.scene);
+  if (art.background || hasScene) {
+    if (art.background) root.style.setProperty('--bg-image', `url(${JSON.stringify(art.background)})`);
     root.style.setProperty('--bg-dim', `${Math.round(Math.min(1, Math.max(0, art.backgroundDim ?? 0.7)) * 100)}%`);
     root.classList.add('has-background');
   }
-  if (art.scene === 'tower') {
-    // 3D 場景蓋在 background 圖上面、遮罩（body::after）下面；載入失敗就留著 background 圖。
-    import('./tower-scene.js').then(m => m.mountTowerScene()).catch(() => {});
+  // 3D 場景蓋在底圖上面、遮罩（body::after）下面。config.js 的 art.scene 留空時不載入場景，也不顯示主題選擇。
+  if (hasScene) {
+    renderSceneToggle();
+    showScene(savedScene());
   }
   if (art.hero) {
     const hero = $('hero-art');

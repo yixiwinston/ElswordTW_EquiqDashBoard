@@ -139,6 +139,7 @@ npx wrangler deploy
 |---|---|---|---|
 | 整頁背景 | `site/art/background.webp` | `art.background` | 1920×1080 以上，橫式 |
 | 預設動態場景 | `site/lib/tower-scene.js` | `art.scene = 'tower'` | 木造塔內部，Canvas 即時 3D、鏡頭仰視緩慢旋轉；分頁在背景時暫停，開啟「減少動態效果」的裝置只畫一張靜止畫面 |
+| 帝國要塞動態場景 | `site/lib/fortress-scene.js` | `art.scene = 'fortress'` | 夜間軍事基地，WebGL2 即時 3D、斜俯角環繞、偶爾有軍機起降。`art.scene` 只是預設值，玩家可在主頁左上角切換「王城內／軍事基地前」，選擇存在瀏覽器的 localStorage |
 | 3D 場景的備用圖 | `site/art/tower.svg`（由 `node scripts/make-tower.mjs` 產生） | `art.background` | 同主題的平面向量圖，3D 場景載入前或失敗時顯示 |
 | 舊版動態場景 | `site/art/scene.svg`（由 `node scripts/make-scene.mjs` 產生） | `art.background`（並把 `scene` 留空） | 月夜稻草人，純向量與 CSS 動畫 |
 | 頁首插圖 | `site/art/hero.png` | `art.hero` | 去背，顯示高度 150px |

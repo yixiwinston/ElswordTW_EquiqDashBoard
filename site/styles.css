@@ -102,8 +102,10 @@ button, select, input { font: inherit; color: inherit; }
 .panel > *, .filters > * { min-width: 0; }
 .panel-head { display: grid; gap: 4px; }
 
-/* 左上角的分數切換：兩段式按鈕，目前的那一段反白。 */
-.segmented { display: inline-flex; margin-top: 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); padding: 3px; }
+/* 左上角的分數切換與背景主題：兩段式按鈕，目前的那一段反白。 */
+.toggles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); padding: 3px; }
+.segmented:empty { display: none; }
 .segmented button { all: unset; box-sizing: border-box; cursor: pointer; min-height: 32px; padding: 4px 14px; border-radius: 999px; font-size: .9rem; color: var(--text-2); white-space: nowrap; }
 .segmented button:hover { color: var(--text); }
 .segmented button[aria-pressed="true"] { background: var(--text); color: var(--surface); font-weight: 600; }
