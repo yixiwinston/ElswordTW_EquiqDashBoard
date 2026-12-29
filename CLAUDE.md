@@ -144,6 +144,7 @@ python3 security/frontend-xss.py       # 前端注入
 - **計算機更新導致解碼或計算失敗**時，只需改 `scripts/lib/calculator.mjs`。
 - **匯出格式 v3／v4／v5 都收**（v5 自 2026-12-09 起）。v4 是 2026-11 底起的封裝（`strings` 字典、`[索引]` 參照），v5 是 2026-12-08（計算機 v5.02.05）起的同一封裝，`schemaVersion` 從 3 變 4、裝備選項從名稱改成固定代號；`dash-format.js` 的 `ARCHIVE_SCHEMA` 要求版本與 `schemaVersion` 配對。計算機讀 v4／v5 是原樣還原、不核對裝備選項，所以 `calculator.mjs` 的 `decode()` 會把它們轉回 v3 再走一次完整檢查，避免藉 v4／v5 灌數字；不要拿掉這一步。計算機若再出新的 `formatVersion`，`dash-format.js` 的 `LOADOUT_KEYS`／`ARCHIVE_SCHEMA` 與 `decode()` 都要跟著改；`worker/test/dash-format.test.mjs` 是這道閘門的單元測試。
 - **命名配置檔**（2026-12-20 起）：計算機的「匯出所選配置」產生 `damage-calculator-profile`，`dash-format.js` 的 `unwrapProfile()` 在瀏覽器與 Worker 把它換成 v4／v5 單一配裝，之後走同一套檢查；PR 閘門與 repo 仍只認單一配裝。配置名稱與比較基準刻意不帶走。「匯出全部配置」只有一份時可收，多份會請玩家改用「匯出所選配置」。計算機的檔案 `version` 再升級時要改 `PROFILE_LOADOUT_VERSION`。
+- **匯出時間 `updatedAt`**（2026-12-21 起，計算機 v6.04.04）：匯出檔最外層多了這個欄位，`parseUpload()` 會拿掉，不進 repo；`validateLoadout()` 刻意不收。
 - **電路板多列**：計算機把多列電路板存成一格 JSON 文字，會超過一般欄位的 64 字；`circuitRows()` 只對這種結構放寬到 1024 字。
 - **裝備名稱**：v5.02.05 起計算機的狀態裡存固定代號（如 `right-ice-…`），`calculator.mjs` 用 `catalogLabel()` 換回名稱再寫進 `index.json`。升級計算機後除了比對數字，也要看裝備與稱號顯示的是不是名稱。
 - **已驗證的計算機版本**：v6.03.09（2026-12-20；計算程式與資料同 commit `15553fc`）。單一配裝仍是 v5、沒有新頂層欄位，現有 4 筆投稿與 5 份匯出檔都能解碼、沒有被清掉的欄位。先前驗證過 v6.02.11（`92d55119b7380397cd13327a3a296eb4f9312438`）。
