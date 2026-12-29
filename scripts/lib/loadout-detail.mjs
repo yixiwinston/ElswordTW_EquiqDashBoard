@@ -262,7 +262,9 @@ export function loadoutDetail(gameData, state, label, rules = {}) {
     return card(name, [
       ...numbered('固定效果', [show(`${base}.Option1`), show(`${base}.Option2`)]),
       row('精靈石', stone && (Number(stoneValue) ? `${shortName(stone)} ${num(stoneValue)}%` : shortName(stone))),
-      ...numbered('迷鏡', [1, 2, 3].map(n => attributeValue(values[`${base}.Mirror.${n}.Attribute`], values[`${base}.Mirror.${n}.Value`]))),
+      // 迷鏡（玩家稱磁條）的「無關傷害」顯示成 --，有效的詞條才看得清楚（2026-12-30 使用者指定）。
+      ...numbered('迷鏡', [1, 2, 3].map(n => (values[`${base}.Mirror.${n}.Attribute`] === '無關傷害' ? '--'
+        : attributeValue(values[`${base}.Mirror.${n}.Attribute`], values[`${base}.Mirror.${n}.Value`])))),
       row('聖獸技能', !skill ? beastSkill(part) && NOT_FILLED : (skillValue ? `${skill.label} +${num(skillValue)}%` : skill.label), boosted && boosted !== skillValue ? `含指環加成 ${num(boosted)}%` : ''),
     ], skill ? '總增幅不計入聖獸技能' : '');
   });
