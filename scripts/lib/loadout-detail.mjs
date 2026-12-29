@@ -3,6 +3,24 @@
 // 欄位名稱與單位對照計算機 frontend/main.ts 的裝備面板；計算機改欄位時這裡要跟著改（缺欄位只會少顯示，不影響排行）。
 // 聖獸技能與武器刻印石照檔案列出，並註明總增幅不計入（見 calculator.mjs 的 standardize）。
 
+/**
+ * 明細面板「裝備」區的重點欄位（2026-12-29 使用者指定），從完整細節挑出來，兩邊的文字才會一致：
+ * 防具只列魔法石、電路、芯片，內布隆另有變換；武器列刻印石、變換、魔法石，魔力石分開（畫面上預設摺疊）；聖獸只列技能與迷鏡。
+ */
+export function equipmentPanel(sections) {
+  const cardsOf = id => sections.find(item => item.id === id)?.cards ?? [];
+  const pick = (id, names) => cardsOf(id)
+    .map(card => ({ title: card.title, rows: card.rows.filter(([name]) => names.some(item => name === item || name.startsWith(`${item} `))) }))
+    .filter(card => card.rows.length);
+  const weapon = cardsOf('weapon');
+  return {
+    weapon: weapon.flatMap(card => card.rows).filter(([name]) => /^(刻印石|變換|魔法石)( \d+)?$/.test(name)),
+    powerStones: weapon.find(card => card.title === '魔力石')?.rows ?? [],
+    armor: pick('armor', ['變換', '電路', '芯片', '魔法石']),
+    beast: pick('beast', ['聖獸技能', '迷鏡']),
+  };
+}
+
 /** 計算機畫面上把「雙攻」一律寫成「攻擊力」，這裡跟著用。 */
 const attackTerm = text => text.replaceAll('雙攻', '攻擊力');
 const NOT_FILLED = '玩家未填寫';

@@ -30,7 +30,7 @@ const state = {
   selected: null,  // 目前打開明細的配裝 id（owner/slot）
   owner: null,     // 個人頁正在看的玩家（ownerKey）；null = 排行
   details: new Map(), // 裝備細節：id → 區塊陣列；null = 讀取中；false = 讀不到
-  openSections: new Set(['weapon', 'armor', 'beast']), // 展開中的細節區塊
+  openSections: new Set(), // 展開中的細節區塊
   session: null,   // { token, name, avatar, ownerKey }
 };
 
@@ -237,10 +237,18 @@ function renderDetail(entry) {
     !hidden && entry.spiritRecord?.length > 0 && h('section', {}, h('h3', {}, '賦靈錄'),
       h('div', { class: 'tabs' }, entry.spiritRecord.map(job => h('span', { class: 'badge' }, className(job))))),
     !hidden && h('section', {}, h('h3', {}, '裝備'), renderGear(entry)),
-    !hidden && renderFullDetail(entry));
+    !hidden && entry.equipment?.beast.length > 0 && h('section', {}, h('h3', {}, '聖獸'),
+      h('p', { class: 'muted' }, '聖獸技能不計入總增幅。'), equipmentCards(entry.equipment.beast)),
+    !hidden && state.owner && renderFullDetail(entry));
 }
 
-// ---------- 裝備細節（選到哪一筆才載入） ----------
+// ---------- 裝備細節（只在個人頁） ----------
+
+/** [名稱, 內容, 補充] 一列。 */
+const detailRow = ([name, value, note]) => h('div', {}, h('dt', {}, name), h('dd', {}, value, note && h('span', { class: 'row-note' }, note)));
+
+const equipmentCards = cards => h('div', { class: 'detail-cards' }, cards.map(card => h('div', { class: 'gear-card' },
+  h('h4', {}, card.title), h('dl', { class: 'detail-rows' }, card.rows.map(detailRow)))));
 
 async function loadDetail(id) {
   state.details.set(id, null);
@@ -270,16 +278,26 @@ function renderFullDetail(entry) {
           h('summary', {}, section.title),
           h('div', { class: 'detail-cards' }, section.cards.map(card => h('div', { class: 'gear-card' },
             h('h4', {}, card.title),
-            h('dl', { class: 'detail-rows' }, card.rows.map(([name, value, note]) => h('div', {}, h('dt', {}, name),
-              h('dd', {}, value, note && h('span', { class: 'row-note' }, note))))),
+            h('dl', { class: 'detail-rows' }, card.rows.map(detailRow)),
             card.note && h('p', { class: 'card-note' }, card.note)))))));
 }
 
 // 右冰、飾品分左右兩欄：左欄是頭部與武飾，其餘放右欄。
 const LEFT_COLUMN_SLOTS = new Set(['武飾', '臉上', '臉中', '臉下', '耳環', '戒指A']);
 
+/** 武器卡片的刻印石、變換與魔法石；魔力石預設摺疊，展開狀態換一位玩家也會保留。 */
+function weaponExtra(equipment) {
+  if (!equipment) return null;
+  return h('div', {},
+    h('dl', { class: 'detail-rows' }, equipment.weapon.map(detailRow)),
+    equipment.powerStones.length > 0 && h('details', {
+      open: state.openSections.has('powerStones'),
+      ontoggle: event => { if (event.target.open) state.openSections.add('powerStones'); else state.openSections.delete('powerStones'); },
+    }, h('summary', {}, '魔力石'), h('dl', { class: 'detail-rows' }, equipment.powerStones.map(detailRow))));
+}
+
 /**
- * 裝備版面：上排「連身時裝＋左冰｜右冰套效｜武器」三格，下面是右冰、飾品兩張雙欄表。
+ * 裝備版面：上排「連身時裝＋左冰｜右冰套效」兩格，武器自己一排，下面是右冰、飾品兩張雙欄表，中間是防具各部位。
  * 冰武放在右冰表右欄第一列。資料沒有的格子不顯示。
  */
 function renderGear(entry) {
@@ -302,10 +320,11 @@ function renderGear(entry) {
   const top = [
     stack.length ? h('div', { class: 'gear-stack' }, stack) : null,
     card('rightIceSets', names),
-    card('weapon', rows),
+    card('weapon', items => h('div', { class: 'gear-columns' }, rows(items), weaponExtra(entry.equipment))),
   ].filter(Boolean);
   return h('div', { class: 'gear' },
     top.length ? h('div', { class: 'gear-top' }, top) : null,
+    entry.equipment?.armor.length ? equipmentCards(entry.equipment.armor) : null,
     card('rightIce', items => columns(items, iceWeapon)),
     card('accessories', columns));
 }

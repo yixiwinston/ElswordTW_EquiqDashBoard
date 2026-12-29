@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { loadoutDetail } from './loadout-detail.mjs';
+import { equipmentPanel, loadoutDetail } from './loadout-detail.mjs';
 
 /** 載入已建置的計算機（需先在該目錄執行 pnpm install && pnpm run build）。 */
 export async function loadCalculator(calculator) {
@@ -131,6 +131,16 @@ export async function loadCalculator(calculator) {
     return { result, damage, evaluation };
   }
 
+  /** 整理失敗只少顯示這幾格，不能讓投稿上不了榜。 */
+  function equipmentOf(state) {
+    try {
+      return equipmentPanel(loadoutDetail(gameData, state, label, detailRules));
+    } catch (error) {
+      console.warn(`  裝備欄位整理失敗：${String(error?.message ?? error).slice(0, 200)}`);
+      return null;
+    }
+  }
+
   function summarize(entry) {
     const { result, damage } = evaluate(entry);
     const stats = {};
@@ -154,6 +164,7 @@ export async function loadCalculator(calculator) {
       beastStoneColor: result.state.masterBeastSpiritStoneColor || null,
       title: label('Effect.Title', values['Effect.Title']),
       gear: gearOf(values),
+      equipment: equipmentOf(result.state),
       // 匯入時被計算機清掉的欄位數（通常代表檔案比目前的遊戲資料舊）。
       clearedFields: result.clearedFields.length,
     };
