@@ -1,5 +1,6 @@
 // 主頁（app.js）與上傳頁（upload.js）共用：DOM 小工具、登入狀態、呼叫 API、套用背景圖。
 import { CONFIG } from '../config.js';
+import { mountScene } from './scene-host.js';
 
 const SESSION_KEY = 'dash-session';
 export const LOGIN_ERRORS = {
@@ -77,12 +78,14 @@ export async function api(session, path, options = {}, onUnauthorized = () => {}
 
 const SCENE_KEY = 'dash-scene';
 // 可選的背景主題。background 是 3D 場景載入前或載入失敗時看到的底圖；沒寫就用 config.js 的 art.background。
+// 代號對應 scene-player.js 的 LOADERS。
 const SCENES = {
-  tower: { label: '王城內', load: () => import('./tower-scene.js').then(m => m.mountTowerScene) },
-  fortress: { label: '軍事基地前', background: 'linear-gradient(#141c24, #3f5a62)', load: () => import('./fortress-scene.js').then(m => m.mountFortressScene) },
+  tower: { label: '王城內' },
+  fortress: { label: '軍事基地前', background: 'linear-gradient(#141c24, #3f5a62)' },
 };
-let currentScene = null;
-let stopScene = null;
+let currentScene = null; // 玩家選的主題
+let shownScene = null;   // 畫面上的場景：{ name, canvas, pause, resume, stop }
+let loading = null;      // 載入中場景的 AbortController
 
 /** 玩家選過的主題（存在這台裝置的瀏覽器），沒選過就用 config.js 的預設。 */
 function savedScene() {
@@ -93,19 +96,36 @@ function savedScene() {
   return CONFIG.art.scene;
 }
 
+/** 切換主題：舊場景停在最後一格留在畫面上，新場景畫好第一幀才淡入換上，中間不會閃出底圖。 */
 async function showScene(name) {
   if (name === currentScene) return;
   currentScene = name;
-  const { background, load } = SCENES[name];
-  const image = background ?? (CONFIG.art.background ? `url(${JSON.stringify(CONFIG.art.background)})` : 'none');
-  document.documentElement.style.setProperty('--bg-image', image);
   for (const button of document.querySelectorAll('#scene-toggle button')) button.setAttribute('aria-pressed', String(button.value === name));
-  stopScene?.();
-  stopScene = null;
+  loading?.abort();
+  loading = null;
+  if (shownScene?.name === name) { shownScene.resume(); return; } // 還沒換上就切回來
+  shownScene?.pause();
+  const { background } = SCENES[name];
+  const image = background ?? (CONFIG.art.background ? `url(${JSON.stringify(CONFIG.art.background)})` : 'none');
+  const { signal } = loading = new AbortController();
+  const old = shownScene;
+  const setBackdrop = () => document.documentElement.style.setProperty('--bg-image', image);
+  if (!old) setBackdrop();
+  let next = null;
   try {
-    const mount = await load();
-    if (currentScene === name) stopScene = mount(); // 載入期間又切到別的主題就不掛
-  } catch { /* 載入失敗就留著底圖 */ }
+    const scene = await mountScene(name, { signal, onLost: () => { if (shownScene === next) shownScene = null; } });
+    next = { name, ...scene };
+  } catch { /* 載入失敗就用底圖 */ }
+  if (signal.aborted) { next?.stop(); return; } // 載入期間又切到別的主題
+  loading = null;
+  shownScene = next;
+  setBackdrop();
+  if (!next) { old?.stop(); return; }
+  if (old) old.canvas.after(next.canvas); else document.body.prepend(next.canvas);
+  // 淡入結束（或不支援、被略過）才移除舊畫布
+  const fade = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? null : next.canvas.animate?.({ opacity: [0, 1] }, 300);
+  await fade?.finished.catch(() => {});
+  old?.stop();
 }
 
 /** 頁首的主題選擇（只有主頁有 #scene-toggle；上傳頁沿用選好的主題）。 */
