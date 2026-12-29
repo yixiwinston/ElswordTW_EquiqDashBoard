@@ -82,7 +82,7 @@ function renderClassFilter() {
   for (const entry of state.index.entries) counts.set(entry.job, (counts.get(entry.job) ?? 0) + 1);
   const chip = (id, label, count) => h('button', {
     class: 'chip', type: 'button', 'aria-pressed': String(state.classFilter === id),
-    onclick: () => { state.classFilter = id; renderClassFilter(); renderRanking(); },
+    onclick: () => { state.classFilter = id; renderClassFilter(); renderRanking({ keepDetail: true }); },
   }, label, h('span', { class: 'count' }, count));
   $('class-filter').replaceChildren(
     chip('all', '全部', state.index.entries.length),
@@ -163,7 +163,8 @@ function select(id, { scroll = false, updateHash = true } = {}) {
     $('search').value = '';
     renderClassFilter();
   }
-  renderRanking();
+  // 列表內容沒變時只換選取狀態，不重建整份列表：反應快，鍵盤焦點也不會跑掉。
+  if (!moveSelection(entry)) renderRanking();
   if (scroll && entry) document.getElementById(`row-${entry.id}`)?.scrollIntoView({ block: wide.matches ? 'nearest' : 'start', behavior: 'smooth' });
 }
 
@@ -196,6 +197,15 @@ function statRow(entry, attribute) {
       title: raw ? '目前顯示黃字總和，點一下看副本內實際值' : '目前顯示副本內實際值，點一下看黃字總和',
       onclick: () => { if (raw) state.rawRates.delete(attribute.key); else state.rawRates.add(attribute.key); render(); },
     }, h('span', { class: 'tag' }, raw ? '黃字' : '副本內'), `${number.format(raw ? rate.raw : rate.actual)}%`)));
+}
+
+/** 右側常駐面板（寬螢幕才看得到）。keep：同一份配裝已經在畫面上就不重畫，打字搜尋時才不會每個字都重建一次。 */
+let shownDetail = null;
+function renderDetailPanel(entry, emptyText, { keep = false } = {}) {
+  const id = wide.matches && entry ? entry.id : null;
+  if (keep && id && id === shownDetail) return;
+  shownDetail = id;
+  $('detail-panel').replaceChildren(id ? renderDetail(entry) : h('p', { class: 'empty' }, emptyText));
 }
 
 function renderDetail(entry) {
@@ -363,7 +373,31 @@ function renderGear(entry) {
     card('accessories', columns));
 }
 
-function renderRanking() {
+/** 只更新「目前選取」的那兩列與明細。目標不在現有列表裡就回傳 false，改由 renderRanking 重建。 */
+function moveSelection(entry) {
+  const row = entry && document.getElementById(`row-${entry.id}`);
+  if (entry && !row) return false;
+  const old = $('ranking').querySelector('[aria-current="true"]');
+  const top = row?.getBoundingClientRect().top;
+  if (old) {
+    old.setAttribute('aria-expanded', 'false');
+    old.removeAttribute('aria-current');
+    old.nextElementSibling?.remove();
+  }
+  if (row) {
+    row.firstElementChild.setAttribute('aria-expanded', 'true');
+    row.firstElementChild.setAttribute('aria-current', 'true');
+    if (!wide.matches) row.append(renderDetail(entry));
+    // 手機：上面那一份收合後，讓剛點的這一列留在手指下，不要被捲出畫面。
+    scrollBy({ top: row.getBoundingClientRect().top - top, behavior: 'instant' });
+  }
+  renderDetailPanel(entry, EMPTY_DETAIL);
+  return true;
+}
+
+const EMPTY_DETAIL = '點左邊任一列看配裝明細。';
+
+function renderRanking({ keepDetail = false } = {}) {
   const entries = visibleEntries();
   // 寬螢幕右側面板固定顯示一份；還沒選就先顯示目前列表的第一名。
   if (wide.matches && !entries.some(entry => entry.id === state.selected) && !state.index.entries.some(entry => entry.id === state.selected)) {
@@ -386,7 +420,7 @@ function renderRanking() {
       h('button', {
         type: 'button', 'aria-expanded': String(current), 'aria-current': current ? 'true' : undefined,
         // 窄螢幕再點一次收合；寬螢幕右側面板常駐，不收合。
-        onclick: () => select(current && !wide.matches ? null : entry.id),
+        onclick: () => select(entry.id === state.selected && !wide.matches ? null : entry.id),
       },
         // 列首：依 Discord ID 排時放頭像，依職業／遊戲內 ID 排時放職業圖示，依分數排時放名次。
         state.sort === 'discord' ? avatar(entry) : state.sort === 'damage' ? h('span', { class: 'rank num' }, scoreOf(entry) === null ? '—' : i + 1) : classArt(entry.job),
@@ -400,7 +434,7 @@ function renderRanking() {
         h('span', { class: 'bar', 'aria-hidden': 'true' }, h('span', { style: `width:${((scoreOf(entry) ?? 0) / top * 100).toFixed(1)}%` }))),
       current && !wide.matches && renderDetail(entry))].filter(Boolean);
   }));
-  $('detail-panel').replaceChildren(...(selected ? [renderDetail(selected)] : [h('p', { class: 'empty' }, '點左邊任一列看配裝明細。')]));
+  renderDetailPanel(selected, EMPTY_DETAIL, { keep: keepDetail });
   $('empty').hidden = entries.length > 0;
   $('empty').textContent = state.index.entries.length ? '沒有符合條件的配裝。' : '還沒有人上傳配裝，成為第一個吧。';
 }
@@ -463,19 +497,24 @@ function renderProfile() {
         back),
       h('ul', { class: 'cards' }, entries.map(profileCard)));
   }
-  $('detail-panel').replaceChildren(selected ? renderDetail(selected) : h('p', { class: 'empty' }, '沒有可顯示的配裝。'));
+  renderDetailPanel(selected, '沒有可顯示的配裝。');
 }
 
 // ---------- 啟動 ----------
 
 async function start() {
-  applyArt();
+  // index.json 由 GitHub Actions 在每次合併後重建；no-cache 讓瀏覽器每次都向伺服器確認版本。
+  // 先要資料，動態背景等列表畫好才載入，網路慢時列表才不會被背景拖住。
+  const request = fetch('./data/index.json', { cache: 'no-cache' });
+  request.catch(() => {}); // 失敗在下面處理
+  let listed;
+  applyArt(new Promise(resolve => { listed = resolve; }));
   const restored = restoreSession();
   state.session = restored.session;
   showNotice(restored.loginError);
   renderAccount();
-  $('search').addEventListener('input', event => { state.query = event.target.value; renderRanking(); });
-  $('sort').addEventListener('change', event => { state.sort = event.target.value; renderRanking(); });
+  $('search').addEventListener('input', event => { state.query = event.target.value; renderRanking({ keepDetail: true }); });
+  $('sort').addEventListener('change', event => { state.sort = event.target.value; renderRanking({ keepDetail: true }); });
 
   $('score-toggle').addEventListener('click', event => {
     const button = event.target.closest('button');
@@ -486,8 +525,7 @@ async function start() {
   });
 
   try {
-    // index.json 由 GitHub Actions 在每次合併後重建；no-cache 讓瀏覽器每次都向伺服器確認版本。
-    const response = await fetch('./data/index.json', { cache: 'no-cache' });
+    const response = await request;
     if (!response.ok) throw new Error(String(response.status));
     state.index = await response.json();
   } catch {
@@ -498,6 +536,8 @@ async function start() {
   renderScoreToggle();
   renderClassFilter();
   route();
+  document.body.classList.remove('loading');
+  listed();
   addEventListener('hashchange', route);
   wide.addEventListener('change', render);
 }

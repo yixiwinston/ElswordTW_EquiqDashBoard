@@ -11,8 +11,15 @@
   <meta name="description" content="玩家配裝排行與明細，資料來自配裝模擬器匯出的 Dash_ 檔。" />
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./styles.css" />
+  <!-- 一次下載所有模組，不用等前一個讀完才發現下一個。app.js 新增 import 時要一起補。 -->
+  <link rel="modulepreload" href="./config.js" />
+  <link rel="modulepreload" href="./lib/common.js" />
+  <link rel="modulepreload" href="./lib/dash-format.js" />
+  <link rel="modulepreload" href="./lib/scene-host.js" />
+  <link rel="modulepreload" href="./lib/scene-player.js" />
+  <link rel="modulepreload" href="./lib/class-colors.js" />
 </head>
-<body>
+<body class="loading">
   <header class="topbar">
     <div class="brand">
       <h1>配裝 Dashboard</h1>
@@ -32,7 +39,13 @@
   <main>
     <div id="notice" class="notice" role="status" hidden></div>
 
-    <section class="tiles" id="tiles" aria-label="總覽"></section>
+    <section class="tiles" id="tiles" aria-label="總覽">
+      <!-- 載入前先佔好位置，資料出現時版面才不會跳動。 -->
+      <div class="tile"><div class="value num">—</div><div class="label">份配裝</div></div>
+      <div class="tile"><div class="value num">—</div><div class="label">位玩家</div></div>
+      <div class="tile"><div class="value num">—</div><div class="label">個職業</div></div>
+      <div class="tile"><div class="value num">—</div><div class="label">最近一次投稿</div></div>
+    </section>
 
     <div class="col">
     <section id="profile" class="panel profile" aria-label="個人頁" hidden></section>

@@ -64,12 +64,21 @@ export function clearSession() { storage('clear'); }
 /** 登入網址。returnTo 只接受固定代號（目前只有 'upload'），實際導回哪一頁由 Worker 決定。 */
 export const loginUrl = returnTo => `${CONFIG.apiBase}/auth/login${returnTo ? `?return=${returnTo}` : ''}`;
 
+const API_TIMEOUT_MS = 30_000;
+
 /** 呼叫 Worker。401 代表權杖失效，交給 onUnauthorized 處理（通常是登出）。 */
 export async function api(session, path, options = {}, onUnauthorized = () => {}) {
-  const response = await fetch(`${CONFIG.apiBase}${path}`, {
-    ...options,
-    headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), Authorization: `Bearer ${session?.token ?? ''}` },
-  });
+  let response;
+  try {
+    response = await fetch(`${CONFIG.apiBase}${path}`, {
+      signal: AbortSignal.timeout?.(API_TIMEOUT_MS),
+      ...options,
+      headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), Authorization: `Bearer ${session?.token ?? ''}` },
+    });
+  } catch (error) {
+    // 瀏覽器原本的訊息是英文（Failed to fetch），玩家看不懂。逾時不代表沒送達，所以標記起來讓呼叫端去確認。
+    throw Object.assign(new Error(error?.name === 'TimeoutError' ? '伺服器太久沒有回應，請稍後再試。' : '連不到伺服器，請檢查網路後再試一次。'), { unreachable: true });
+  }
   const body = await response.json().catch(() => ({}));
   if (response.status === 401) onUnauthorized();
   if (!response.ok) throw Object.assign(new Error(body.error ?? '請求失敗。'), { details: body.errors });
@@ -139,8 +148,8 @@ function renderSceneToggle() {
   }, label)));
 }
 
-/** 套用 config.js 的佈景、背景圖與頁首插圖。 */
-export function applyArt() {
+/** 套用 config.js 的佈景、背景圖與頁首插圖。動態背景等 ready 完成才載入，不和頁面內容搶網路與運算。 */
+export function applyArt(ready = Promise.resolve()) {
   const root = document.documentElement;
   if (CONFIG.theme === 'dark' || CONFIG.theme === 'light') root.dataset.theme = CONFIG.theme;
   const art = CONFIG.art ?? {};
@@ -153,7 +162,7 @@ export function applyArt() {
   // 3D 場景蓋在底圖上面、遮罩（body::after）下面。config.js 的 art.scene 留空時不載入場景，也不顯示主題選擇。
   if (hasScene) {
     renderSceneToggle();
-    showScene(savedScene());
+    ready.finally(() => { if (!currentScene) showScene(savedScene()); }); // 等待期間玩家可能已經自己選了
   }
   if (art.hero) {
     const hero = $('hero-art');
