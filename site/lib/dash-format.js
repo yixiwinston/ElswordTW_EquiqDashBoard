@@ -119,7 +119,10 @@ export function validateLoadout(loadout) {
     errors.push('masterBeastSpiritStoneColor 無效。');
   }
   const share = loadout.transcendenceSkillDamageSharePct;
-  if (share !== undefined && !(Number.isInteger(share) && share >= 0 && share <= 100)) errors.push('transcendenceSkillDamageSharePct 必須是 0–100 的整數。');
+  // 計算機的輸入框接受到小數兩位。
+  if (share !== undefined && !(typeof share === 'number' && share >= 0 && share <= 100 && Math.round(share * 100) / 100 === share)) {
+    errors.push('transcendenceSkillDamageSharePct 必須是 0–100、最多兩位小數的數字。');
+  }
 
   const versions = loadout.classSkillVersions;
   if (versions !== undefined) {
@@ -163,13 +166,24 @@ export function unwrapProfile(file) {
   } };
 }
 
+/**
+ * 計算機 v6.04.04（2026-12-21）起，匯出檔最外層多了匯出時間 updatedAt。它不是配裝內容，格式正確就拿掉：
+ * 不進公開的 repo，之後的檢查與舊版計算機也不必認得它。格式不對就留著，讓白名單擋下。
+ */
+function withoutExportTime(loadout) {
+  if (!isRecord(loadout) || typeof loadout.updatedAt !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,3})?Z$/.test(loadout.updatedAt)) return loadout;
+  const { updatedAt, ...rest } = loadout;
+  return rest;
+}
+
 /** 讀玩家上傳的原始文字：大小、JSON、格式一次檢查完。命名配置檔會先換成單一配裝。 */
 export function parseUpload(text) {
   if (byteLength(text) > LIMITS.maxBytes) return { errors: [`檔案超過 ${LIMITS.maxBytes / 1024} KB。`] };
   let file;
   try { file = JSON.parse(text); } catch { return { errors: ['檔案不是有效的 JSON。'] }; }
-  const { loadout, error } = unwrapProfile(file);
+  const { loadout: exported, error } = unwrapProfile(file);
   if (error) return { errors: [error] };
+  const loadout = withoutExportTime(exported);
   const errors = validateLoadout(loadout);
   return errors.length ? { errors } : { errors, loadout };
 }

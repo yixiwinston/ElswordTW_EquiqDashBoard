@@ -102,3 +102,15 @@ test('電路板多列資料可以超過一般字數，其他長文字仍然拒�
     assert.ok(validateLoadout(archive(5, 4, { values: { 294: bad } })).length > 0, bad);
   }
 });
+
+test('匯出時間 updatedAt：格式正確就拿掉，不進 repo；格式不對照樣拒絕', () => {
+  const { errors, loadout } = upload(archive(5, 4, { updatedAt: '2026-12-29T16:00:00.000Z' }));
+  assert.deepEqual(errors, []);
+  assert.deepEqual(loadout, archive(5, 4));
+  for (const updatedAt of ['<b>', 5, null, { a: 1 }]) assert.ok(upload(archive(5, 4, { updatedAt })).errors.length > 0);
+});
+
+test('超越技能占比：可到兩位小數，超出範圍或更多位數會被拒絕', () => {
+  for (const share of [0, 60, 62.5, 33.33, 100]) assert.deepEqual(validateLoadout(archive(5, 4, { transcendenceSkillDamageSharePct: share })), []);
+  for (const share of [-1, 100.01, 1.234, '60', null]) assert.ok(validateLoadout(archive(5, 4, { transcendenceSkillDamageSharePct: share })).length > 0);
+});
