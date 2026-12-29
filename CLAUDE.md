@@ -30,6 +30,7 @@ upload.html ──Discord 登入──► Worker（worker/src/index.js）──�
 | `site/index.html`, `site/app.js` | 主頁：列表（四種排序）、明細面板、背景；個人頁（網址 `#p-<owner key>`，只列一位玩家的角色與名次，可分享，資料一樣是公開的） |
 | `site/upload.html`, `site/upload.js` | 上傳頁：登入、角色名稱、選檔、「我的配裝」狀態 |
 | `site/lib/common.js` | 兩頁共用：DOM 小工具 `h()`、登入權杖、呼叫 API、套用背景 |
+| `site/lib/submission-progress.js` | 送出後的進度判斷與查詢間隔（檢查中 → 網站更新中 → 已上榜／被退回）。上傳頁送出後自動查詢約 10 分鐘，分頁在背景時暫停 |
 | `site/lib/dash-format.js` | **格式規則唯一來源**。瀏覽器、Worker、Actions 都 import 這份 |
 | `site/config.js` | Worker 網址 `apiBase`、背景與圖示路徑 |
 | `site/lib/class-colors.js` | 明細面板方格的職業配色（職業代碼 → 角色漸層色）；新職業要加在這裡，沒列的用預設色 |
@@ -155,6 +156,8 @@ python3 security/frontend-xss.py       # 前端注入
 - **改 workflow**時保持權限拆分：執行外部程式的 job 不可有寫入權限；檢查腳本必須取自 base 分支，PR 內容只當資料讀（不要改用 `pull_request_target` 執行 PR 程式）。
 - **Worker 改用自訂網域**時，更新 `index.html` 與 `upload.html` 的 CSP `connect-src`。
 - 前端不要用 `innerHTML` 插入任何資料。
+- 主頁點選配裝走 `app.js` 的 `moveSelection()`，只換選取狀態、不重建列表；列的內容若開始依選取狀態變化，要一起改。
+- `index.html`、`upload.html` 的 `modulepreload` 清單要和實際 import 一致。
 - 不要提交：`security/.dev.vars`、`*.pem`、`*.local.md`、`node_modules/`、`.wrangler/`、`site/data/index.json`、`site/data/detail/`（已在 `.gitignore`）。
 
 ## 使用者偏好

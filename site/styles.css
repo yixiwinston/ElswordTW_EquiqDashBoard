@@ -183,8 +183,8 @@ input[type="search"], input[type="text"], select {
 }
 @media (max-width: 1199px) { .col { display: contents; } }
 .facts { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--text-2); font-size: .85rem; }
-.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 18px; margin: 6px 0 0; }
-.stats div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px dotted var(--line); padding: 3px 0; }
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 12px; margin: 6px 0 0; }
+.stats div { display: flex; justify-content: space-between; gap: 4px; border-bottom: 1px dotted var(--line); padding: 3px 0; }
 .stats dt { color: var(--text-2); }
 .stats dd { margin: 0; font-variant-numeric: tabular-nums; }
 /* 裝備：上排兩格（連身時裝＋左冰｜右冰套效），武器自己一排，下面右冰、飾品兩張雙欄表。 */
@@ -246,7 +246,7 @@ input[type="search"], input[type="text"], select {
 /* 致命一擊／極大化：可點擊切換「副本內 ↔ 黃字」。 */
 .rate dd button { all: unset; cursor: pointer; display: inline-flex; align-items: baseline; gap: 6px; border-radius: 4px; }
 .rate dd button:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
-.rate .tag { font-size: .72rem; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--text-2); }
+.rate .tag { font-size: .65rem; border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; color: var(--text-2); }
 .rate button.raw .tag { border-color: #c98500; color: #c98500; }
 .stats dt, .rate .tag { white-space: nowrap; }
 .rate dd button { gap: 4px; white-space: nowrap; }
@@ -351,3 +351,23 @@ footer .disclaimer { color: var(--text); font-weight: 600; }
 .mine-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .mine-list li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+
+/* 主頁載入中：先撐出列表與明細的高度，資料出現時頁尾與下方內容才不會跳動。 */
+.loading #ranking-panel, .loading .detail-panel { min-height: 100vh; align-content: start; }
+#class-filter { min-height: 36px; }
+#score-note { display: block; min-height: 3.1em; }
+#scene-toggle { min-height: 40px; }
+/* 列表很長時，瀏覽器只排版畫面附近的列。 */
+.entry { content-visibility: auto; contain-intrinsic-size: auto 72px; }
+
+/* 展開另一列時的捲動位置由 app.js 補正，避免和瀏覽器自己的補正重複。 */
+.ranking { overflow-anchor: none; }
+
+/* 上傳頁：拖放檔案。觸控裝置沒有拖放，不顯示說明。 */
+.dropping form.upload { outline: 2px dashed var(--series-1); outline-offset: 8px; border-radius: 4px; }
+@media (hover: none) { .drop-hint { display: none; } }
+
+/* 手機：角色數值兩欄並排時縮小字級，長名稱才不會壓到隔壁欄或被切掉。 */
+@media (max-width: 480px) {
+  .stats { font-size: .78rem; column-gap: 10px; }
+}
