@@ -5,7 +5,7 @@
 
 /**
  * 明細面板「裝備」區的重點欄位（2026-12-29 使用者指定），從完整細節挑出來，兩邊的文字才會一致：
- * 防具只列魔法石、電路、芯片，內布隆另有變換；武器列刻印石、變換、魔法石，魔力石分開（畫面上預設摺疊）；聖獸只列技能與迷鏡。
+ * 防具只列魔法石、電路、芯片，內布隆另有變換；武器列刻印石、變換，魔法石條列，魔力石分開（畫面上預設摺疊）；聖獸只列技能與迷鏡。
  */
 export function equipmentPanel(sections) {
   const cardsOf = id => sections.find(item => item.id === id)?.cards ?? [];
@@ -14,7 +14,9 @@ export function equipmentPanel(sections) {
     .filter(card => card.rows.length);
   const weapon = cardsOf('weapon');
   return {
-    weapon: weapon.flatMap(card => card.rows).filter(([name]) => /^(刻印石|變換|魔法石)( \d+)?$/.test(name)),
+    weapon: weapon.flatMap(card => card.rows).filter(([name]) => /^(刻印石|變換)( \d+)?$/.test(name)),
+    // 一種一項，畫面上條列。
+    weaponStones: weapon.flatMap(card => card.rows).find(([name]) => name === '魔法石')?.[1].split('、') ?? [],
     powerStones: weapon.find(card => card.title === '魔力石')?.rows ?? [],
     // 部位 → 卡片（upper、lowerwear、lowerwearAlternative、gloves、shoes）；擺放位置由前端決定。
     armor: Object.fromEntries(pick('armor', ['變換', '電路', '芯片', '魔法石']).filter(card => card.slot).map(({ slot, title, rows }) => [slot, { title, rows }])),

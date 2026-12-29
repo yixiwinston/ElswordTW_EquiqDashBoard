@@ -312,7 +312,11 @@ function renderFullDetail(entry) {
 // 右冰、飾品分左右兩欄：左欄是頭部與武飾，其餘放右欄。
 const LEFT_COLUMN_SLOTS = new Set(['武飾', '臉上', '臉中', '臉下', '耳環', '戒指A']);
 
-/** 武器卡片的刻印石、變換與魔法石；魔力石預設摺疊，展開狀態換一位玩家也會保留。 */
+/** 武器卡片左欄最下面的魔法石，一行一種。 */
+const weaponStones = equipment => (equipment?.weaponStones.length > 0 ? h('dl', { class: 'gear-rows' }, h('div', {}, h('dt', {}, '魔法石'),
+  h('dd', {}, h('ul', { class: 'gear-names' }, equipment.weaponStones.map(stone => h('li', {}, stone)))))) : null);
+
+/** 武器卡片右欄的刻印石與變換；魔力石預設摺疊，展開狀態換一位玩家也會保留。 */
 function weaponExtra(equipment) {
   if (!equipment) return null;
   return h('div', {},
@@ -347,7 +351,8 @@ function renderGear(entry) {
   const top = [
     stack.length ? h('div', { class: 'gear-stack' }, stack) : null,
     card('rightIceSets', names),
-    card('weapon', items => h('div', { class: 'gear-columns' }, rows(items), weaponExtra(entry.equipment))),
+    card('weapon', items => h('div', { class: 'gear-columns' },
+      h('div', {}, rows(items), weaponStones(entry.equipment)), weaponExtra(entry.equipment))),
   ].filter(Boolean);
   return h('div', { class: 'gear' },
     top.length ? h('div', { class: 'gear-top' }, top) : null,
