@@ -29,8 +29,8 @@ const state = {
   query: '',
   selected: null,  // 目前打開明細的配裝 id（owner/slot）
   owner: null,     // 個人頁正在看的玩家（ownerKey）；null = 排行
-  details: new Map(), // 個人頁的裝備細節：id → 區塊陣列；null = 讀取中；false = 讀不到
-  openSections: new Set(['armor', 'weapon', 'accessories']), // 展開中的細節區塊
+  details: new Map(), // 裝備細節：id → 區塊陣列；null = 讀取中；false = 讀不到
+  openSections: new Set(['weapon', 'armor', 'beast']), // 展開中的細節區塊
   session: null,   // { token, name, avatar, ownerKey }
 };
 
@@ -237,10 +237,10 @@ function renderDetail(entry) {
     !hidden && entry.spiritRecord?.length > 0 && h('section', {}, h('h3', {}, '賦靈錄'),
       h('div', { class: 'tabs' }, entry.spiritRecord.map(job => h('span', { class: 'badge' }, className(job))))),
     !hidden && h('section', {}, h('h3', {}, '裝備'), renderGear(entry)),
-    !hidden && state.owner && renderFullDetail(entry));
+    !hidden && renderFullDetail(entry));
 }
 
-// ---------- 裝備細節（只在個人頁） ----------
+// ---------- 裝備細節（選到哪一筆才載入） ----------
 
 async function loadDetail(id) {
   state.details.set(id, null);
@@ -270,7 +270,9 @@ function renderFullDetail(entry) {
           h('summary', {}, section.title),
           h('div', { class: 'detail-cards' }, section.cards.map(card => h('div', { class: 'gear-card' },
             h('h4', {}, card.title),
-            h('dl', { class: 'detail-rows' }, card.rows.map(([name, value]) => h('div', {}, h('dt', {}, name), h('dd', {}, value))))))))));
+            h('dl', { class: 'detail-rows' }, card.rows.map(([name, value, note]) => h('div', {}, h('dt', {}, name),
+              h('dd', {}, value, note && h('span', { class: 'row-note' }, note))))),
+            card.note && h('p', { class: 'card-note' }, card.note)))))));
 }
 
 // 右冰、飾品分左右兩欄：左欄是頭部與武飾，其餘放右欄。

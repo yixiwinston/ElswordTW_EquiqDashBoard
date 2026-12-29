@@ -40,7 +40,7 @@ upload.html ──Discord 登入──► Worker（worker/src/index.js）──�
 | `scripts/validate-submission.mjs` | PR 檢查第一關 |
 | `scripts/check-with-calculator.mjs` | PR 檢查第二關：用計算機實算 |
 | `scripts/lib/calculator.mjs` | **對計算機內部模組的依賴全部在這裡** |
-| `scripts/lib/loadout-detail.mjs` | 個人頁的裝備細節（防具、武器、飾品、冰裝、聖獸、其他效果）；欄位名稱與單位對照計算機的裝備面板 |
+| `scripts/lib/loadout-detail.mjs` | 明細面板的裝備細節（武器與刻印石、防具、聖獸、飾品、冰裝、其他效果），排行與個人頁共用；欄位名稱與單位對照計算機的裝備面板 |
 | `scripts/lib/sheet-convert.mjs`、`scripts/convert-to-sheet.mjs` | 把配裝轉成外服「實戰戰力」試算表左側輸入區的內容（指令列工具，也供 KR_Calc 分數使用）。規則、暫定對應與待確認項目見 `docs/SHEET-CONVERT.md` |
 | `scripts/lib/kr-score.mjs`、`scripts/lib/kr-score-data.mjs` | KR_Calc 分數：重現試算表 ver.3.0.25 的公式與職業參數（`docs/SHEET-CONVERT.md` 第 9 節） |
 | `scripts/build-index.mjs` | `data/loadouts/**` → `site/data/index.json` 與 `site/data/detail/<owner>-<slot>.json`（不公開詳細數值的不產生） |
