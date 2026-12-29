@@ -321,7 +321,14 @@ footer .disclaimer { color: var(--text); font-weight: 600; }
 .detail-rows div { display: grid; grid-template-columns: minmax(3.4em, max-content) minmax(0, 1fr); gap: 10px; }
 .detail-rows dt { color: var(--text-3); }
 .detail-rows dd { margin: 0; overflow-wrap: anywhere; }
-.gear .detail-cards { margin-top: 0; }
+.armor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.swap-card { position: relative; display: grid; }
+.swap-face { grid-area: 1 / 1; min-width: 0; opacity: 0; visibility: hidden; transition: opacity .3s ease, visibility 0s .3s; }
+.swap-face.shown { opacity: 1; visibility: visible; transition: opacity .3s ease; }
+.swap-button { position: absolute; top: 5px; right: 8px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--text-2); font: inherit; font-size: .75rem; cursor: pointer; }
+.swap-button:hover { color: var(--text); border-color: var(--text-3); }
+@media (max-width: 560px) { .armor-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .swap-face, .swap-face.shown { transition: none; } }
 .gear-weapon summary { cursor: pointer; padding: 4px 0; color: var(--text-2); }
 .row-note { display: block; color: var(--text-2); font-size: .8rem; }
 .card-note { margin: 6px 0 0; color: var(--text-3); font-size: .78rem; }

@@ -10,14 +10,15 @@
 export function equipmentPanel(sections) {
   const cardsOf = id => sections.find(item => item.id === id)?.cards ?? [];
   const pick = (id, names) => cardsOf(id)
-    .map(card => ({ title: card.title, rows: card.rows.filter(([name]) => names.some(item => name === item || name.startsWith(`${item} `))) }))
+    .map(card => ({ ...card, rows: card.rows.filter(([name]) => names.some(item => name === item || name.startsWith(`${item} `))) }))
     .filter(card => card.rows.length);
   const weapon = cardsOf('weapon');
   return {
     weapon: weapon.flatMap(card => card.rows).filter(([name]) => /^(刻印石|變換|魔法石)( \d+)?$/.test(name)),
     powerStones: weapon.find(card => card.title === '魔力石')?.rows ?? [],
-    armor: pick('armor', ['變換', '電路', '芯片', '魔法石']),
-    beast: pick('beast', ['聖獸技能', '迷鏡']),
+    // 部位 → 卡片（upper、lowerwear、lowerwearAlternative、gloves、shoes）；擺放位置由前端決定。
+    armor: Object.fromEntries(pick('armor', ['變換', '電路', '芯片', '魔法石']).filter(card => card.slot).map(({ slot, title, rows }) => [slot, { title, rows }])),
+    beast: pick('beast', ['聖獸技能', '迷鏡']).map(({ title, rows }) => ({ title, rows })),
   };
 }
 
@@ -130,7 +131,7 @@ export function loadoutDetail(gameData, state, label, rules = {}) {
       }
       const appraisals = !nephron && appraisal ? appraisal.inputFields.map(show) : [];
 
-      return card(`${slot.name}${nephron ? '（內布隆）' : '（百億）'}`, [
+      const result = card(`${slot.name}${nephron ? '（內布隆）' : '（百億）'}`, [
         row('強化', [show(slot.enhancementField), filled(values[slot.forgingField]) ? `鍛造 ${values[slot.forgingField]}` : null].filter(Boolean).join('／')),
         ...numbered('鑑定', appraisals),
         ...numbered('變換', transforms),
@@ -139,6 +140,7 @@ export function loadoutDetail(gameData, state, label, rules = {}) {
         row('芯片', chipText),
         stones('魔法石', nephron ? stoneFields : stoneFields.slice(0, 4)),
       ]);
+      return result && { ...result, slot: slot.id };
     });
 
   const colorOption = gameData.colorSetEffects.options.find(item => item.name === values[gameData.colorSetEffects.settingKey]);

@@ -28,6 +28,7 @@ const state = {
   rawRates: new Set(), // 目前切到「黃字」顯示的數值（致命一擊／極大化）
   query: '',
   selected: null,  // 目前打開明細的配裝 id（owner/slot）
+  altLowerwear: false, // 防具的下衣格目前顯示強/排褲
   owner: null,     // 個人頁正在看的玩家（ownerKey）；null = 排行
   details: new Map(), // 裝備細節：id → 區塊陣列；null = 讀取中；false = 讀不到
   openSections: new Set(), // 展開中的細節區塊
@@ -247,8 +248,34 @@ function renderDetail(entry) {
 /** [名稱, 內容, 補充] 一列。 */
 const detailRow = ([name, value, note]) => h('div', {}, h('dt', {}, name), h('dd', {}, value, note && h('span', { class: 'row-note' }, note)));
 
-const equipmentCards = cards => h('div', { class: 'detail-cards' }, cards.map(card => h('div', { class: 'gear-card' },
-  h('h4', {}, card.title), h('dl', { class: 'detail-rows' }, card.rows.map(detailRow)))));
+const cardBody = card => [h('h4', {}, card.title), h('dl', { class: 'detail-rows' }, card.rows.map(detailRow))];
+const equipmentCards = cards => h('div', { class: 'detail-cards' }, cards.map(card => h('div', { class: 'gear-card' }, cardBody(card))));
+
+/** 防具固定擺成：左上上衣、右上下衣、左下手套、右下鞋子；有強/排褲的玩家在下衣格切換。 */
+function armorGrid(armor) {
+  const plain = card => h('div', { class: 'gear-card' }, card ? cardBody(card) : h('p', { class: 'muted' }, '未填寫'));
+  if (!Object.keys(armor).length) return null;
+  return h('div', { class: 'armor-grid' },
+    plain(armor.upper),
+    armor.lowerwear && armor.lowerwearAlternative ? lowerwearCard(armor.lowerwear, armor.lowerwearAlternative) : plain(armor.lowerwear ?? armor.lowerwearAlternative),
+    plain(armor.gloves), plain(armor.shoes));
+}
+
+/** 下衣與強/排褲疊在同一格，切換時只換樣式、不重畫，淡入淡出才看得到，格子高度也不會跳動。 */
+function lowerwearCard(main, alternative) {
+  const faces = [main, alternative].map(card => h('div', { class: 'swap-face' }, cardBody(card)));
+  const button = h('button', { type: 'button', class: 'swap-button', onclick: () => { state.altLowerwear = !state.altLowerwear; sync(); } });
+  const sync = () => {
+    faces.forEach((face, i) => {
+      const shown = (i === 1) === state.altLowerwear;
+      face.classList.toggle('shown', shown);
+      face.inert = !shown;
+    });
+    button.textContent = state.altLowerwear ? '⇄ 看下衣' : '⇄ 看強/排褲';
+  };
+  sync();
+  return h('div', { class: 'gear-card swap-card' }, faces, button);
+}
 
 async function loadDetail(id) {
   state.details.set(id, null);
@@ -324,7 +351,7 @@ function renderGear(entry) {
   ].filter(Boolean);
   return h('div', { class: 'gear' },
     top.length ? h('div', { class: 'gear-top' }, top) : null,
-    entry.equipment?.armor.length ? equipmentCards(entry.equipment.armor) : null,
+    entry.equipment ? armorGrid(entry.equipment.armor) : null,
     card('rightIce', items => columns(items, iceWeapon)),
     card('accessories', columns));
 }
