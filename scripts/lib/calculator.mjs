@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { loadoutDetail } from './loadout-detail.mjs';
+import { equipmentPanel, loadoutDetail } from './loadout-detail.mjs';
 
 /** 載入已建置的計算機（需先在該目錄執行 pnpm install && pnpm run build）。 */
 export async function loadCalculator(calculator) {
@@ -22,6 +22,27 @@ export async function loadCalculator(calculator) {
     if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
     return {};
   });
+
+  // 裝備細節用的規則；計算機搬動模組時只會少顯示幾列，不影響排行。
+  const optional = async (path, pick) => {
+    try { return pick(await calculatorModule(path)); } catch (error) { console.warn(`  裝備細節缺少 ${path}：${error.message}`); return {}; }
+  };
+  /** 規則函式遇到不合法的組合會丟例外；細節只是顯示，當成沒有套效。 */
+  const lenient = run => (...values) => { try { return run(...values); } catch { return []; } };
+  const detailRules = {
+    ...await optional('frontend/equipment-stat-summary.js', module => {
+      const summary = module.createEquipmentStatSummary([...gameData.attributes.attributes, { key: 'cooldownReductionPct', name: '冷卻減少%', unit: 'percent' }]
+        .map(item => ({ ...item, unit: item.key.endsWith('Pct') ? 'percent' : item.unit })));
+      return { statSummary: stats => summary(stats) };
+    }),
+    ...await optional('calculation/weapon-engravings.js', module => ({ engravingEffects: module.weaponEngravingEffects })),
+    ...await optional('calculation/beast-armor-skill.js', module => ({ beastSkills: module.beastSkills, beastArmorSkillValue: module.effectiveBeastArmorSkillValue })),
+    ...await optional('calculation/equipment-effects.js', module => ({
+      raidSets: lenient((items, weapon) => module.resolveRaidSetEffects(gameData.raidSets, items, weapon)),
+      atmaSets: lenient((pieces, element, color) => module.resolveAtmaSetEffects(gameData.atma, pieces, element, color)),
+      rightIceSets: lenient((series, selected) => module.resolveRightIceSetEffects(gameData.rightIceSets, series, selected)),
+    })),
+  };
 
   const classes = new Map(gameData.classes.classes.map(item => [item.id, item]));
   const firstClass = gameData.classes.classes.find(item => item.active);
@@ -52,7 +73,10 @@ export async function loadCalculator(calculator) {
       }
       if (items.length) groups.push({ id: group.id, name: group.name, items });
     }
-    const weapon = [['強化', values['Weapon.ENHC']], ['成長', values['Weapon.Growth']], ['亞特瑪', values['Atma.Element']]]
+    // 沒有存武器類型就是原本的武器；深淵武器的成長存在另一個欄位。
+    const abyss = values['Weapon.Type'] === 'weapon-abyss';
+    const weaponName = gameData.growth.weapons?.find(item => item.id === (abyss ? 'weapon-abyss' : 'weapon-dragon'))?.name;
+    const weapon = [['武器', weaponName], ['強化', values['Weapon.ENHC']], ['成長', values[abyss ? 'Weapon.AbyssGrowth' : 'Weapon.Growth']], ['亞特瑪', values['Atma.Element']]]
       .filter(([, value]) => text(value)).map(([slot, value]) => ({ slot, item: String(value) }));
     if (weapon.length) groups.push({ id: 'weapon', name: '武器', items: weapon });
     // 右冰套效：玩家在計算機選的套裝效果（最多 3 組），不是依部位數量推算。
@@ -107,6 +131,16 @@ export async function loadCalculator(calculator) {
     return { result, damage, evaluation };
   }
 
+  /** 整理失敗只少顯示這幾格，不能讓投稿上不了榜。 */
+  function equipmentOf(state) {
+    try {
+      return equipmentPanel(loadoutDetail(gameData, state, label, detailRules));
+    } catch (error) {
+      console.warn(`  裝備欄位整理失敗：${String(error?.message ?? error).slice(0, 200)}`);
+      return null;
+    }
+  }
+
   function summarize(entry) {
     const { result, damage } = evaluate(entry);
     const stats = {};
@@ -130,15 +164,16 @@ export async function loadCalculator(calculator) {
       beastStoneColor: result.state.masterBeastSpiritStoneColor || null,
       title: label('Effect.Title', values['Effect.Title']),
       gear: gearOf(values),
+      equipment: equipmentOf(result.state),
       // 匯入時被計算機清掉的欄位數（通常代表檔案比目前的遊戲資料舊）。
       clearedFields: result.clearedFields.length,
     };
   }
 
-  /** 個人頁的裝備細節。顯示檔案本身的設定，不套用排行基準。 */
+  /** 明細面板的裝備細節。顯示檔案本身的設定，不套用排行基準。 */
   function detail(entry) {
     const { bossHealthCondition, ...loadout } = entry.loadout;
-    return loadoutDetail(gameData, decode(loadout).state, label);
+    return loadoutDetail(gameData, decode(loadout).state, label, detailRules);
   }
 
   /** 「匯出命名配置」的檔案（damage-calculator-profile）換回一般配裝匯出檔；其他檔案原樣傳回。只給本機的轉換工具用。 */

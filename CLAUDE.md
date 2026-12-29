@@ -32,6 +32,7 @@ upload.html ──Discord 登入──► Worker（worker/src/index.js）──�
 | `site/lib/common.js` | 兩頁共用：DOM 小工具 `h()`、登入權杖、呼叫 API、套用背景 |
 | `site/lib/dash-format.js` | **格式規則唯一來源**。瀏覽器、Worker、Actions 都 import 這份 |
 | `site/config.js` | Worker 網址 `apiBase`、背景與圖示路徑 |
+| `site/lib/class-colors.js` | 明細面板方格的職業配色（職業代碼 → 角色漸層色）；新職業要加在這裡，沒列的用預設色 |
 | `site/lib/tower-scene.js` | 預設背景：塔內 3D 場景（Canvas 即時投影，由 `config.js` 的 `art.scene` 開關） |
 | `site/lib/fortress-scene.js` | 另一個動態背景「帝國要塞」（WebGL2，`art.scene = 'fortress'`）：基地內斜俯角環繞，偶爾有軍機起降；時刻表 `EVENTS` 與鏡頭週期同步，改 `CAM.period` 要一起調。主題名稱與切換（「王城內」＝`tower`、「軍事基地前」＝`fortress`）在 `common.js` 的 `SCENES`，玩家的選擇存在 localStorage，`art.scene` 只是預設值 |
 | `site/art/` | 背景與插圖。`tower.svg`（3D 場景的備用圖）、`scene.svg`（舊版月夜稻草人）分別由 `scripts/make-tower.mjs`、`scripts/make-scene.mjs` 產生，不要手改；`classes/<職業代碼>.png` 是職業橫幅、`icons/<職業代碼>.png` 是從橫幅裁出的臉部頭像 |
@@ -40,7 +41,7 @@ upload.html ──Discord 登入──► Worker（worker/src/index.js）──�
 | `scripts/validate-submission.mjs` | PR 檢查第一關 |
 | `scripts/check-with-calculator.mjs` | PR 檢查第二關：用計算機實算 |
 | `scripts/lib/calculator.mjs` | **對計算機內部模組的依賴全部在這裡** |
-| `scripts/lib/loadout-detail.mjs` | 個人頁的裝備細節（防具、武器、飾品、冰裝、聖獸、其他效果）；欄位名稱與單位對照計算機的裝備面板 |
+| `scripts/lib/loadout-detail.mjs` | `loadoutDetail()` 是個人頁的完整裝備細節；`equipmentPanel()` 從中挑出排行與個人頁「裝備」「聖獸」區塊的重點欄位（寫進 `index.json` 的 `equipment`）；欄位名稱與單位對照計算機的裝備面板 |
 | `scripts/lib/sheet-convert.mjs`、`scripts/convert-to-sheet.mjs` | 把配裝轉成外服「實戰戰力」試算表左側輸入區的內容（指令列工具，也供 KR_Calc 分數使用）。規則、暫定對應與待確認項目見 `docs/SHEET-CONVERT.md` |
 | `scripts/lib/kr-score.mjs`、`scripts/lib/kr-score-data.mjs` | KR_Calc 分數：重現試算表 ver.3.0.25 的公式與職業參數（`docs/SHEET-CONVERT.md` 第 9 節） |
 | `scripts/build-index.mjs` | `data/loadouts/**` → `site/data/index.json` 與 `site/data/detail/<owner>-<slot>.json`（不公開詳細數值的不產生） |

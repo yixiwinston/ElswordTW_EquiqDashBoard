@@ -1,5 +1,6 @@
 import { CONFIG } from './config.js';
 import { $, applyArt, clearSession, h, restoreSession } from './lib/common.js';
+import { classColors } from './lib/class-colors.js';
 import { AVATAR_PATTERN } from './lib/dash-format.js';
 
 const number = new Intl.NumberFormat('zh-TW');
@@ -28,9 +29,10 @@ const state = {
   rawRates: new Set(), // 目前切到「黃字」顯示的數值（致命一擊／極大化）
   query: '',
   selected: null,  // 目前打開明細的配裝 id（owner/slot）
+  altLowerwear: false, // 防具的下衣格目前顯示強/排褲
   owner: null,     // 個人頁正在看的玩家（ownerKey）；null = 排行
-  details: new Map(), // 個人頁的裝備細節：id → 區塊陣列；null = 讀取中；false = 讀不到
-  openSections: new Set(['armor', 'weapon', 'accessories']), // 展開中的細節區塊
+  details: new Map(), // 裝備細節：id → 區塊陣列；null = 讀取中；false = 讀不到
+  openSections: new Set(), // 展開中的細節區塊
   session: null,   // { token, name, avatar, ownerKey }
 };
 
@@ -211,7 +213,8 @@ function renderDetail(entry) {
   // 同一位玩家的所有配裝，依職業、檔名排序，當成分頁切換。
   const siblings = state.index.entries.filter(item => ownerOf(item) === ownerOf(entry))
     .sort((a, b) => a.job.localeCompare(b.job) || a.slot.localeCompare(b.slot));
-  return h('div', { class: 'detail' },
+  const colors = classColors(entry.job);
+  return h('div', { class: colors ? 'detail tinted' : 'detail', style: colors && `--job-from:${colors.from};--job-to:${colors.to}` },
     classArt(entry.job, 'banner'),
     h('header', { class: 'detail-head' },
       avatar(entry),
@@ -237,10 +240,44 @@ function renderDetail(entry) {
     !hidden && entry.spiritRecord?.length > 0 && h('section', {}, h('h3', {}, '賦靈錄'),
       h('div', { class: 'tabs' }, entry.spiritRecord.map(job => h('span', { class: 'badge' }, className(job))))),
     !hidden && h('section', {}, h('h3', {}, '裝備'), renderGear(entry)),
+    !hidden && entry.equipment?.beast.length > 0 && h('section', {}, h('h3', {}, '聖獸'),
+      h('p', { class: 'muted' }, '聖獸技能不計入總增幅。'), equipmentCards(entry.equipment.beast)),
     !hidden && state.owner && renderFullDetail(entry));
 }
 
 // ---------- 裝備細節（只在個人頁） ----------
+
+/** [名稱, 內容, 補充] 一列。 */
+const detailRow = ([name, value, note]) => h('div', {}, h('dt', {}, name), h('dd', {}, value, note && h('span', { class: 'row-note' }, note)));
+
+const cardBody = card => [h('h4', {}, card.title), h('dl', { class: 'detail-rows' }, card.rows.map(detailRow))];
+const equipmentCards = cards => h('div', { class: 'detail-cards' }, cards.map(card => h('div', { class: 'gear-card' }, cardBody(card))));
+
+/** 防具固定擺成：左上上衣、右上下衣、左下手套、右下鞋子；有強/排褲的玩家在下衣格切換。 */
+function armorGrid(armor) {
+  const plain = card => h('div', { class: 'gear-card' }, card ? cardBody(card) : h('p', { class: 'muted' }, '未填寫'));
+  if (!Object.keys(armor).length) return null;
+  return h('div', { class: 'armor-grid' },
+    plain(armor.upper),
+    armor.lowerwear && armor.lowerwearAlternative ? lowerwearCard(armor.lowerwear, armor.lowerwearAlternative) : plain(armor.lowerwear ?? armor.lowerwearAlternative),
+    plain(armor.gloves), plain(armor.shoes));
+}
+
+/** 下衣與強/排褲疊在同一格，切換時只換樣式、不重畫，淡入淡出才看得到，格子高度也不會跳動。 */
+function lowerwearCard(main, alternative) {
+  const faces = [main, alternative].map(card => h('div', { class: 'swap-face' }, cardBody(card)));
+  const button = h('button', { type: 'button', class: 'swap-button', onclick: () => { state.altLowerwear = !state.altLowerwear; sync(); } });
+  const sync = () => {
+    faces.forEach((face, i) => {
+      const shown = (i === 1) === state.altLowerwear;
+      face.classList.toggle('shown', shown);
+      face.inert = !shown;
+    });
+    button.textContent = state.altLowerwear ? '⇄ 看下衣' : '⇄ 看強/排褲';
+  };
+  sync();
+  return h('div', { class: 'gear-card swap-card' }, faces, button);
+}
 
 async function loadDetail(id) {
   state.details.set(id, null);
@@ -270,14 +307,30 @@ function renderFullDetail(entry) {
           h('summary', {}, section.title),
           h('div', { class: 'detail-cards' }, section.cards.map(card => h('div', { class: 'gear-card' },
             h('h4', {}, card.title),
-            h('dl', { class: 'detail-rows' }, card.rows.map(([name, value]) => h('div', {}, h('dt', {}, name), h('dd', {}, value))))))))));
+            h('dl', { class: 'detail-rows' }, card.rows.map(detailRow)),
+            card.note && h('p', { class: 'card-note' }, card.note)))))));
 }
 
 // 右冰、飾品分左右兩欄：左欄是頭部與武飾，其餘放右欄。
 const LEFT_COLUMN_SLOTS = new Set(['武飾', '臉上', '臉中', '臉下', '耳環', '戒指A']);
 
+/** 武器卡片左欄最下面的魔法石，一行一種。 */
+const weaponStones = equipment => (equipment?.weaponStones.length > 0 ? h('dl', { class: 'gear-rows' }, h('div', {}, h('dt', {}, '魔法石'),
+  h('dd', {}, h('ul', { class: 'gear-names' }, equipment.weaponStones.map(stone => h('li', {}, stone)))))) : null);
+
+/** 武器卡片右欄的刻印石與變換；魔力石預設摺疊，展開狀態換一位玩家也會保留。 */
+function weaponExtra(equipment) {
+  if (!equipment) return null;
+  return h('div', {},
+    h('dl', { class: 'detail-rows' }, equipment.weapon.map(detailRow)),
+    equipment.powerStones.length > 0 && h('details', {
+      open: state.openSections.has('powerStones'),
+      ontoggle: event => { if (event.target.open) state.openSections.add('powerStones'); else state.openSections.delete('powerStones'); },
+    }, h('summary', {}, '魔力石'), h('dl', { class: 'detail-rows' }, equipment.powerStones.map(detailRow))));
+}
+
 /**
- * 裝備版面：上排「連身時裝＋左冰｜右冰套效｜武器」三格，下面是右冰、飾品兩張雙欄表。
+ * 裝備版面：上排「連身時裝＋左冰｜右冰套效」兩格，武器自己一排，下面是右冰、飾品兩張雙欄表，中間是防具各部位。
  * 冰武放在右冰表右欄第一列。資料沒有的格子不顯示。
  */
 function renderGear(entry) {
@@ -300,10 +353,12 @@ function renderGear(entry) {
   const top = [
     stack.length ? h('div', { class: 'gear-stack' }, stack) : null,
     card('rightIceSets', names),
-    card('weapon', rows),
+    card('weapon', items => h('div', { class: 'gear-columns' },
+      h('div', {}, rows(items), weaponStones(entry.equipment)), weaponExtra(entry.equipment))),
   ].filter(Boolean);
   return h('div', { class: 'gear' },
     top.length ? h('div', { class: 'gear-top' }, top) : null,
+    entry.equipment ? armorGrid(entry.equipment.armor) : null,
     card('rightIce', items => columns(items, iceWeapon)),
     card('accessories', columns));
 }
