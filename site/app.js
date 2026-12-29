@@ -1,5 +1,6 @@
 import { CONFIG } from './config.js';
 import { $, applyArt, clearSession, h, restoreSession } from './lib/common.js';
+import { classColors } from './lib/class-colors.js';
 import { AVATAR_PATTERN } from './lib/dash-format.js';
 
 const number = new Intl.NumberFormat('zh-TW');
@@ -212,7 +213,8 @@ function renderDetail(entry) {
   // 同一位玩家的所有配裝，依職業、檔名排序，當成分頁切換。
   const siblings = state.index.entries.filter(item => ownerOf(item) === ownerOf(entry))
     .sort((a, b) => a.job.localeCompare(b.job) || a.slot.localeCompare(b.slot));
-  return h('div', { class: 'detail' },
+  const colors = classColors(entry.job);
+  return h('div', { class: colors ? 'detail tinted' : 'detail', style: colors && `--job-from:${colors.from};--job-to:${colors.to}` },
     classArt(entry.job, 'banner'),
     h('header', { class: 'detail-head' },
       avatar(entry),

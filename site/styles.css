@@ -193,6 +193,13 @@ input[type="search"], input[type="text"], select {
 .gear-stack { display: grid; gap: 10px; }
 .gear-card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 10px; background: color-mix(in srgb, var(--surface-2) 45%, transparent); min-width: 0; }
 .gear-card h4 { margin: 0 0 4px; font-size: .78rem; font-weight: 600; color: var(--text-3); letter-spacing: .06em; }
+/* 依職業上色（色號見 lib/class-colors.js）。底色只混兩成，標籤改用較亮的字色，對比才夠。 */
+.tinted .gear-card {
+  border-color: color-mix(in srgb, var(--job-to) 45%, var(--line));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--job-from) 20%, transparent), color-mix(in srgb, var(--job-to) 10%, transparent)), color-mix(in srgb, var(--surface-2) 45%, transparent);
+}
+.tinted .gear-card h4 { color: color-mix(in srgb, var(--job-to) 40%, var(--text)); }
+.tinted .gear-card dt, .tinted .gear-card .card-note { color: var(--text-2); }
 .gear-names { list-style: none; margin: 0; padding: 0; }
 .gear-names li { padding: 1px 0; overflow-wrap: anywhere; }
 .gear-rows { margin: 0; display: grid; align-content: start; }
