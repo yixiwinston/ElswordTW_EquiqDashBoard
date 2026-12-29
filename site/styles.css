@@ -52,6 +52,7 @@ html { background: var(--page); }
 .has-background body::before, .has-background body::after { content: ""; position: fixed; inset: 0; pointer-events: none; }
 .has-background body::before { z-index: -2; background: var(--bg-image) center / cover no-repeat; }
 .has-background body::after { z-index: -1; background: linear-gradient(180deg, color-mix(in srgb, var(--page) var(--bg-dim), transparent), color-mix(in srgb, var(--page) calc(var(--bg-dim) + 18%), transparent)); }
+.scene-canvas { position: fixed; inset: 0; z-index: -2; width: 100%; height: 100%; display: block; pointer-events: none; }
 /* 面板半透明讓背景透出來。不用 backdrop-filter：背景是動畫時，模糊濾鏡每一格都要重算，很吃效能。 */
 .has-background .panel, .has-background .tile { background: color-mix(in srgb, var(--surface) 80%, transparent); }
 body {

@@ -35,6 +35,7 @@ upload.html ──Discord 登入──► Worker（worker/src/index.js）──�
 | `site/lib/class-colors.js` | 明細面板方格的職業配色（職業代碼 → 角色漸層色）；新職業要加在這裡，沒列的用預設色 |
 | `site/lib/tower-scene.js` | 預設背景：塔內 3D 場景（Canvas 即時投影，由 `config.js` 的 `art.scene` 開關） |
 | `site/lib/fortress-scene.js` | 另一個動態背景「帝國要塞」（WebGL2，`art.scene = 'fortress'`）：基地內斜俯角環繞，偶爾有軍機起降；時刻表 `EVENTS` 與鏡頭週期同步，改 `CAM.period` 要一起調。主題名稱與切換（「王城內」＝`tower`、「軍事基地前」＝`fortress`）在 `common.js` 的 `SCENES`，玩家的選擇存在 localStorage，`art.scene` 只是預設值 |
+| `site/lib/scene-host.js`、`scene-worker.js`、`scene-player.js` | 動態背景的執行方式：場景在背景執行緒（OffscreenCanvas）建模與繪製，不佔網頁主執行緒；不支援時退回主執行緒。`scene-player.js` 控制幀率，跟不上就依 `LEVELS` 降解析度，最低仍跟不上就停在靜止畫面。場景檔只輸出 `createScene()`，**不可使用 `document`／`window`** |
 | `site/art/` | 背景與插圖。`tower.svg`（3D 場景的備用圖）、`scene.svg`（舊版月夜稻草人）分別由 `scripts/make-tower.mjs`、`scripts/make-scene.mjs` 產生，不要手改；`classes/<職業代碼>.png` 是職業橫幅、`icons/<職業代碼>.png` 是從橫幅裁出的臉部頭像 |
 | `worker/src/index.js` | Discord OAuth、session、速率限制（Durable Object）、開 PR、`/api/me` |
 | `worker/wrangler.toml` | Worker 設定；密鑰不放這裡，用 `wrangler secret put` |

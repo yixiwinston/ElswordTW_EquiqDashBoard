@@ -2,14 +2,12 @@
 // 鏡頭在基地內以斜俯角緩慢環繞：北側是指揮堡壘、中央是停機坪、南側是閱兵高台；偶爾有軍機起降。
 // 全部是程式產生的幾何形狀與色塊，不使用任何外部素材。
 //
-// 用法：config.js 設 art.scene = 'fortress'，由 common.js 的 applyArt() 載入並呼叫 mountFortressScene()。
-// 回傳的函式可停止動畫並移除畫布。瀏覽器不支援 WebGL2 時丟出例外，頁面會留著 config.js 的 background 圖。
+// 用法：config.js 設 art.scene = 'fortress'，由 common.js 的 applyArt() 載入，scene-player.js 播放。
+// 這個檔案只負責畫，會在背景執行緒執行：不要用 document／window。瀏覽器不支援 WebGL2 時丟出例外，頁面會留著底圖。
 //
 // 座標：x 向右、y 向上、z 向北（堡壘方向）。
 
 const TAU = Math.PI * 2;
-const FPS = 30;
-const MAX_PIXEL_RATIO = 1.25;
 
 const CAM = {
   height: 16,
@@ -735,8 +733,7 @@ const figurePresence = yaw => (yaw < 0 ? smooth(-0.04, -0.17, yaw) : smooth(1.2,
 
 /** 披軍裝披風、戴歐式大盤帽的剪影。座標：x 置中，y 0（腳底）到 100（帽頂）。 */
 function figureTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
+  const c = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(256, 256) : Object.assign(document.createElement('canvas'), { width: 256, height: 256 });
   const g = c.getContext('2d'), k = 256 / (100 * FIGURE_SPAN);
   const shape = pts => {
     g.beginPath();
@@ -997,28 +994,25 @@ const BEAM_FS = `${HEAD}
 in vec2 q; in vec4 vC; out vec4 o;
 void main(){ float a = pow(1.-abs(q.x),1.3)*pow(1.-q.y,1.5); o = vec4(vC.rgb*a*vC.a*vignette(),0.); }`;
 
-export function mountFortressScene(options = {}) {
-  const canvas = document.createElement('canvas');
-  canvas.setAttribute('aria-hidden', 'true');
-  Object.assign(canvas.style, { position: 'fixed', inset: '0', width: '100%', height: '100%', zIndex: options.zIndex ?? '-2', pointerEvents: 'none', display: 'block' });
-  const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, stencil: true, powerPreference: 'low-power' });
+export async function createScene(canvas, { width = 1920, lowMemory = false } = {}) {
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: !lowMemory, stencil: true, powerPreference: 'low-power' });
   if (!gl) throw new Error('WebGL2 unavailable');
 
+  // 先把全部著色器送去編譯，之後再一起等結果：驅動程式可以平行編譯，等待時也不會卡住執行緒。
+  const parallel = gl.getExtension('KHR_parallel_shader_compile');
   const program = (vs, fs) => {
     const p = gl.createProgram();
-    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const shaders = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([type, src]) => {
       const s = gl.createShader(type);
-      gl.shaderSource(s, src); gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? 'shader');
-      gl.attachShader(p, s);
-    }
+      gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s);
+      return s;
+    });
     gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'link');
     const at = {};
-    return { p, at: name => (name in at ? at[name] : (at[name] = gl.getUniformLocation(p, name))) };
+    return { p, shaders, at: name => (name in at ? at[name] : (at[name] = gl.getUniformLocation(p, name))) };
   };
   const solid = program(SOLID_VS, SOLID_FS), sky = program(SKY_VS, SKY_FS), glow = program(GLOW_VS, GLOW_FS), beam = program(BEAM_VS, BEAM_FS);
-  const shade = program(SOLID_VS, SHADOW_FS), figure = program(FIGURE_VS, FIGURE_FS);
+  const shade = program(SOLID_VS, SHADOW_FS), figure = program(FIGURE_VS, FIGURE_FS), depth = program(SOLID_VS, DEPTH_FS);
 
   // ---------- 建立場景 ----------
   const rand = rng(20261223);
@@ -1042,6 +1036,11 @@ export function mountFortressScene(options = {}) {
     for (let i = 0; i < 4; i += 1) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, STRIDE * 4, i * 12); }
     return { vao, count: m.v.length / STRIDE };
   };
+  for (const { p, shaders } of [solid, sky, glow, beam, shade, figure, depth]) {
+    while (parallel && !gl.isContextLost() && !gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR)) await new Promise(done => { setTimeout(done, 10); });
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(shaders.map(s => gl.getShaderInfoLog(s)).find(Boolean) ?? gl.getProgramInfoLog(p) ?? 'link');
+    for (const s of shaders) gl.deleteShader(s);
+  }
   const meshes = { ground: upload(buildGround()), world: upload(world.solid), body: upload(body), nacelle: upload(nacelle) };
 
   const quad = gl.createBuffer();
@@ -1073,7 +1072,7 @@ export function mountFortressScene(options = {}) {
   batches.shadows.set(world.solid.shadows.flatMap(packGlow), gl.STATIC_DRAW);
   world.solid = null; // 已上傳到顯示卡，釋放記憶體
   // ---------- 陰影貼圖：場景與光都不動，載入時算一次 ----------
-  const SUN_SIZE = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), window.innerWidth < 768 ? 2048 : 4096);
+  const SUN_SIZE = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), lowMemory || width < 768 ? 2048 : 4096);
   const sunVP = (() => {
     const len = Math.hypot(0.42, 0.78, 0.46), f = [0.42 / len, -0.78 / len, 0.46 / len]; // 光前進的方向
     const rl = Math.hypot(f[2], f[0]), rt = [f[2] / rl, 0, -f[0] / rl];
@@ -1093,7 +1092,7 @@ export function mountFortressScene(options = {}) {
     return o;
   })();
   {
-    const tex = gl.createTexture(), fbo = gl.createFramebuffer(), prog = program(SOLID_VS, DEPTH_FS);
+    const tex = gl.createTexture(), fbo = gl.createFramebuffer(), prog = depth;
     gl.activeTexture(gl.TEXTURE1); // 固定佔用 1 號，0 號留給人影
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SUN_SIZE, SUN_SIZE);
@@ -1131,10 +1130,9 @@ export function mountFortressScene(options = {}) {
 
   // ---------- 鏡頭 ----------
   let W = 1, H = 1;
-  const resize = () => {
-    const scale = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
-    W = canvas.width = Math.max(1, Math.round(window.innerWidth * scale));
-    H = canvas.height = Math.max(1, Math.round(window.innerHeight * scale));
+  const resize = (w, h) => {
+    W = canvas.width = w;
+    H = canvas.height = h;
     gl.viewport(0, 0, W, H);
   };
   const camera = time => {
@@ -1279,41 +1277,8 @@ export function mountFortressScene(options = {}) {
     }
   };
 
-  // ---------- 播放控制 ----------
-  const STILL = 16; // 「減少動態效果」時的靜止畫面
-  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-  const fixed = () => options.time ?? (reduceMotion?.matches ? STILL : null);
-  let raf = 0, last = 0, clock = 0, running = true;
-  const loop = now => {
-    raf = requestAnimationFrame(loop);
-    if (now - last < 1000 / FPS - 2) return;
-    clock += Math.min(0.1, (now - last) / 1000); // 分頁切走再回來時從原處繼續，不跳格
-    last = now;
-    draw(clock);
+  return {
+    start: 0, still: 16, resize, draw,
+    dispose() { gl.getExtension('WEBGL_lose_context')?.loseContext(); }, // 切換主題時立刻釋放顯示卡資源
   };
-  const play = () => {
-    cancelAnimationFrame(raf);
-    if (!running) return;
-    if (fixed() !== null) { draw(fixed()); return; }
-    if (!document.hidden) raf = requestAnimationFrame(loop);
-  };
-  const onResize = () => { resize(); draw(fixed() ?? clock); };
-  const stop = () => {
-    running = false;
-    cancelAnimationFrame(raf);
-    window.removeEventListener('resize', onResize);
-    document.removeEventListener('visibilitychange', play);
-    reduceMotion?.removeEventListener?.('change', play);
-    canvas.remove();
-    gl.getExtension('WEBGL_lose_context')?.loseContext(); // 切換主題時立刻釋放顯示卡資源
-  };
-  canvas.addEventListener('webglcontextlost', stop); // 顯示卡重置：退回靜態背景圖
-  window.addEventListener('resize', onResize);
-  document.addEventListener('visibilitychange', play);
-  reduceMotion?.addEventListener?.('change', play);
-  resize();
-  draw(fixed() ?? 0);
-  (options.parent ?? document.body).prepend(canvas);
-  play();
-  return stop;
 }

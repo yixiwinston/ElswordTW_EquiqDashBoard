@@ -2,8 +2,8 @@
 // 鏡頭在塔底仰角往上看，繞塔心緩慢旋轉；樓層、燈籠、浮塵都有真實的遠近與視差。
 // 全部是程式畫的幾何形狀，不使用任何外部素材。
 //
-// 用法：config.js 設 art.scene = 'tower'，由 common.js 的 applyArt() 載入並呼叫 mountTowerScene()。
-// 回傳的函式可停止動畫並移除畫布。
+// 用法：config.js 設 art.scene = 'tower'，由 common.js 的 applyArt() 載入，scene-player.js 播放。
+// 這個檔案只負責畫，會在背景執行緒執行：不要用 document／window。
 
 const TAU = Math.PI * 2;
 
@@ -22,8 +22,6 @@ const CAM = {
   period: 150,           // 繞一圈幾秒
   fov: 74 * Math.PI / 180,
 };
-const FPS = 30;
-const MAX_PIXEL_RATIO = 1.25;
 
 // 固定種子的亂數，每次畫面一致。
 function rng(seed) {
@@ -75,26 +73,18 @@ const COLOR = {
   floor: [26, 16, 12], ceiling: [20, 13, 10], sky: [255, 214, 150],
 };
 
-export function mountTowerScene(options = {}) {
-  const canvas = document.createElement('canvas');
-  canvas.setAttribute('aria-hidden', 'true');
-  Object.assign(canvas.style, { position: 'fixed', inset: '0', width: '100%', height: '100%', zIndex: options.zIndex ?? '-2', pointerEvents: 'none', display: 'block' });
-  (options.parent ?? document.body).prepend(canvas);
-  const ctx = canvas.getContext('2d');
+export function createScene(canvas) {
+  const ctx = canvas.getContext('2d', { alpha: false });
   const world = buildWorld();
-  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 
-  let W = 0, H = 0, focal = 0, scale = 1;
-  const resize = () => {
-    scale = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
-    W = Math.max(1, Math.round(window.innerWidth * scale));
-    H = Math.max(1, Math.round(window.innerHeight * scale));
-    canvas.width = W; canvas.height = H;
+  let W = 0, H = 0, focal = 0;
+  const resize = (width, height) => {
+    W = canvas.width = width;
+    H = canvas.height = height;
     // 直式螢幕（手機）用水平視角換算，避免畫面太窄。
     const vertical = W >= H ? CAM.fov : 2 * Math.atan(Math.tan(CAM.fov / 2) * 1.25);
     focal = H / (2 * Math.tan(vertical / 2));
   };
-  resize();
 
   // ---------- 鏡頭 ----------
   let cam, right, up, fwd;
@@ -131,6 +121,20 @@ export function mountTowerScene(options = {}) {
     for (const [x, y] of sp) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
     if (maxX < 0 || minX > W || maxY < 0 || minY > H) return null;
     return sp;
+  };
+  // 八個角都在鏡頭後方或同一側畫面外＝整個看不到。留一點邊給線寬與光暈。
+  const outside = pts => {
+    let behind = true, left = true, rightSide = true, above = true, below = true;
+    const mx = (W / 2 + 40) / focal, my = (H / 2 + 40) / focal;
+    for (const p of pts) {
+      const c = toCam(p), z = c[2];
+      if (z >= NEAR) behind = false;
+      if (c[0] >= -mx * z) left = false;
+      if (c[0] <= mx * z) rightSide = false;
+      if (c[1] <= my * z) above = false;
+      if (c[1] >= -my * z) below = false;
+    }
+    return behind || left || rightSide || above || below;
   };
   const fillPoly = (pts, color) => {
     const sp = clipPoly(pts);
@@ -201,6 +205,8 @@ export function mountTowerScene(options = {}) {
   const balcony = (cell, time) => {
     const a0 = cell.seg * da, a1 = a0 + da, am = a0 + da / 2;
     const y = (cell.tier + 1) * TIER, r2 = R - BALCONY, thick = 0.4;
+    const a2 = a0 - da * 0.2, lo = y - 0.95, hi = y + 1.45; // 含垂下的紅繩、欄杆與寶石光暈
+    if (outside([cyl(R, a2, lo), cyl(R, a1, lo), cyl(r2 - 0.5, a2, lo), cyl(r2 - 0.5, a1, lo), cyl(R, a2, hi), cyl(R, a1, hi), cyl(r2 - 0.5, a2, hi), cyl(r2 - 0.5, a1, hi)])) return;
     const k = fog(dist(cyl(r2, am, y)));
     fillPoly([cyl(R, a0, y), cyl(R, a1, y), cyl(r2, a1, y), cyl(r2, a0, y)], rgb(COLOR.beamUnder, k));
     // 底面的橫向托樑
@@ -377,33 +383,5 @@ export function mountTowerScene(options = {}) {
     ctx.fillRect(0, 0, W, H);
   };
 
-  // ---------- 播放控制 ----------
-  let raf = 0, last = 0, running = true;
-  const start = performance.now() - 20000; // 從第 20 秒開始，避免開場畫面太規則
-  const loop = now => {
-    raf = requestAnimationFrame(loop);
-    if (now - last < 1000 / FPS) return;
-    last = now;
-    draw((now - start) / 1000);
-  };
-  const play = () => {
-    cancelAnimationFrame(raf);
-    if (!running) return;
-    if (reduceMotion?.matches || document.hidden) { draw(20); return; }
-    raf = requestAnimationFrame(loop);
-  };
-  const onResize = () => { resize(); if (reduceMotion?.matches) draw(20); };
-  window.addEventListener('resize', onResize);
-  document.addEventListener('visibilitychange', play);
-  reduceMotion?.addEventListener?.('change', play);
-  play();
-
-  return () => {
-    running = false;
-    cancelAnimationFrame(raf);
-    window.removeEventListener('resize', onResize);
-    document.removeEventListener('visibilitychange', play);
-    reduceMotion?.removeEventListener?.('change', play);
-    canvas.remove();
-  };
+  return { start: 20, still: 20, resize, draw, dispose() {} }; // 從第 20 秒開始，避免開場畫面太規則
 }
